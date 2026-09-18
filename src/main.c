@@ -56,6 +56,7 @@
 #include "player.h"
 #include "gpio.h"
 #include "udp.h"
+#include "io_daemon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +72,13 @@
 
 volatile sig_atomic_t stop_requested = 0;
 
+// Set while running in -i (direct IO daemon) mode. In that mode the shared
+// GPIO lines may be driving real equipment (pantograph/headlights/mode) via
+// external switching hardware, so a termination signal must NOT blindly
+// clear them the way it does for the light show -- outputs are latched and
+// stay exactly as last commanded (see io_daemon.h).
+static int in_io_daemon_mode = 0;
+
 void signal_handler(int sig)
 {
     switch(sig)
@@ -79,8 +87,10 @@ void signal_handler(int sig)
         case SIGTERM:
             // Set flag for threads to check - they will exit their loops
             stop_requested = 1;
-            // Turn off LEDs immediately on forced termination (signal-safe GPIO write)
-            gpio_all_off(led_lines, 8);
+            if (!in_io_daemon_mode) {
+                // Turn off LEDs immediately on forced termination (signal-safe GPIO write)
+                gpio_all_off(led_lines, 8);
+            }
             break;
 
         //case SIGCHLD:
@@ -96,11 +106,15 @@ void signal_handler(int sig)
 
 
 void print_usage(const char *prog) {
-    printf("Usage: %s [-v] [-o] [-m musicdir] [-s on|off] [songname]\n", prog);
+    printf("Usage: %s [-v] [-o] [-m musicdir] [-s on|off] [-i port] [songname]\n", prog);
     printf("  -v              Verbose mode (print GPIO timing stats)\n");
     printf("  -o              Turn off LEDs on exit (default: keep last state)\n");
     printf("  -m musicdir     Music directory (default: /home/linux/music/)\n");
     printf("  -s on|off       Turn all LEDs on or off and exit\n");
+    printf("  -i port         Run as persistent direct-IO control daemon on\n");
+    printf("                  127.0.0.1:port (see io_daemon.h). Never returns\n");
+    printf("                  until SIGTERM/SIGINT; does not touch GPIO state\n");
+    printf("                  on its own -- outputs stay exactly as commanded.\n");
     printf("  songname        Play song directly (without .wav/.txt extension)\n");
     printf("  No args         Interactive menu mode\n");
 }
@@ -125,7 +139,8 @@ int main(int argc, char *argv[]) {
     int opt;
     char *switch_mode = NULL;  // "on" or "off"
     int auto_off = 0;          // -o flag: turn off LEDs on exit
-    while ((opt = getopt(argc, argv, "vom:s:h")) != -1) {
+    int io_port = 0;           // -i flag: run as direct-IO control daemon on this UDP port
+    while ((opt = getopt(argc, argv, "vom:s:i:h")) != -1) {
         switch (opt) {
             case 'v':
                 set_verbose_mode(1);
@@ -138,6 +153,9 @@ int main(int argc, char *argv[]) {
                 break;
             case 's':
                 switch_mode = optarg;
+                break;
+            case 'i':
+                io_port = atoi(optarg);
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -168,6 +186,20 @@ int main(int argc, char *argv[]) {
             gpio_cleanup();
             return 1;
         }
+        gpio_cleanup();
+        closelog();
+        return 0;
+    }
+
+    // Handle -i direct IO daemon mode: a persistent process that lets the
+    // Node.js controller set the shared GPIO lines directly, outside of
+    // song playback. Unlike every other mode here, it must NOT clear the
+    // pins on entry or on exit -- see the in_io_daemon_mode comment above.
+    if (io_port > 0) {
+        in_io_daemon_mode = 1;
+        if (signal(SIGTERM, signal_handler) == SIG_ERR) { exit(EXIT_FAILURE); }
+        if (signal(SIGINT,  signal_handler) == SIG_ERR) { exit(EXIT_FAILURE); }
+        run_io_daemon(io_port);
         gpio_cleanup();
         closelog();
         return 0;

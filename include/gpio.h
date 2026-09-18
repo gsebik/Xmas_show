@@ -23,4 +23,13 @@ void gpio_cleanup(void);
 void gpio_all_off(const unsigned int *lines, int count);
 void gpio_set_outputs(const unsigned int *lines, int count);
 
+// Set each line to values[i] (0 or 1), one atomic register write for all
+// sets and one for all clears. values[] is indexed the same as lines[].
+void gpio_write_bits(const unsigned int *lines, int count, const int *values);
+
+// Read the actual driven level of each line back from hardware (GPLEV0),
+// not a software shadow -- used so direct-IO state reported over MQTT
+// always reflects reality, even after a process restart.
+void gpio_read_bits(const unsigned int *lines, int count, int *values_out);
+
 #endif

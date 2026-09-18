@@ -14,6 +14,7 @@ SRC = src/main.c \
       src/player.c \
       src/gpio.c \
       src/udp.c \
+      src/io_daemon.c \
       src/setup_alsa.c \
       src/load.c \
       src/audio.c \

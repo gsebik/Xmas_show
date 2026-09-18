@@ -87,3 +87,30 @@ void gpio_all_off(const unsigned int *lines, int count) {
     *GPCLR0 = mask;
     __sync_synchronize();  // Memory barrier to ensure write completes
 }
+
+void gpio_write_bits(const unsigned int *lines, int count, const int *values) {
+    if (!gpio || gpio == MAP_FAILED)
+        return;
+    volatile uint32_t *GPSET0 = gpio + 0x1C / 4;
+    volatile uint32_t *GPCLR0 = gpio + 0x28 / 4;
+    uint32_t set_mask = 0, clr_mask = 0;
+    for (int i = 0; i < count; ++i) {
+        if (values[i]) set_mask |= (1u << lines[i]);
+        else clr_mask |= (1u << lines[i]);
+    }
+    *GPSET0 = set_mask;
+    __sync_synchronize();
+    *GPCLR0 = clr_mask;
+    __sync_synchronize();
+}
+
+void gpio_read_bits(const unsigned int *lines, int count, int *values_out) {
+    if (!gpio || gpio == MAP_FAILED) {
+        for (int i = 0; i < count; ++i) values_out[i] = 0;
+        return;
+    }
+    volatile uint32_t *GPLEV0 = gpio + 0x34 / 4;
+    uint32_t lev = *GPLEV0;
+    for (int i = 0; i < count; ++i)
+        values_out[i] = (lev & (1u << lines[i])) ? 1 : 0;
+}
