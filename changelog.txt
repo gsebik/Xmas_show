@@ -1,4 +1,8 @@
-11.28.2026 (3)
+11.28.2026 (4)
+ - --audio FILE and --show FILE: play explicitly named files instead of
+   deriving them from a song base name. The show format is detected by
+   content; with both options no songname is needed.
+
  - -S: on/off-only (switch) channels, default channel 3 (red/white relay).
    Non-zero targets snap to 100 %, fades ignored; cls2_eval_masked().
  - pwmtool tickcheck: schedules edges, reads them back on a GPIO, reports

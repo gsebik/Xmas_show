@@ -66,6 +66,10 @@ Note: Capabilities must be re-applied after each recompile.
 # Specify custom music directory
 ./sequencer -m /path/to/music/ songname
 
+# Explicit files (names need not match; format is detected by content)
+./sequencer -L auto --audio /path/song.mp3 --show /path/show.cls2
+./sequencer -L pwm --audio song.mp3 --show /path/old-show.txt
+
 # Verbose mode (print timing stats)
 ./sequencer -v songname
 

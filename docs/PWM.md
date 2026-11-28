@@ -205,6 +205,7 @@ web simulator saves (absolute by default) now play in both modes.
 
 ```
 sequencer [-L gpio|pwm|auto] [PWM options] [-m musicdir] [-v] [-o] songname
+sequencer --audio FILE --show FILE [-L ...]   # explicit files, no songname
 sequencer -L auto -c       # calibrate and exit
 sequencer -L auto -t       # run the built-in demo and exit
 sequencer -L auto -s on|off  # all channels 100 % / off and exit

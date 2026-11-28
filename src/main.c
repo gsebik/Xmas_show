@@ -107,7 +107,8 @@ void signal_handler(int sig)
 
 
 void print_usage(const char *prog) {
-    printf("Usage: %s [-v] [-o] [-m musicdir] [-s on|off] [-i port] [-L gpio|pwm|auto] [-p [PWM opts]] [songname]\n", prog);
+    printf("Usage: %s [-v] [-o] [-m musicdir] [-s on|off] [-i port] [-L gpio|pwm|auto]\n"
+           "          [--audio FILE] [--show FILE] [-p [PWM opts]] [songname]\n", prog);
     printf("  -v              Verbose mode (print GPIO timing stats)\n");
     printf("  -o              Turn off LEDs on exit (default: keep last state)\n");
     printf("  -m musicdir     Music directory (default: /home/linux/music/)\n");
@@ -125,6 +126,10 @@ void print_usage(const char *prog) {
     printf("  -c              With PWM output: measure I2C latency/jitter and exit\n");
     printf("  -t              With PWM output: run the built-in PWM demo show and exit\n");
     pwm_print_options();
+    printf("  --audio FILE    Explicit audio file (absolute, or relative to -m)\n");
+    printf("  --show FILE     Explicit light-show file (.cls2 or legacy .txt);\n");
+    printf("                  format is detected by content. With both options\n");
+    printf("                  no songname is needed.\n");
     printf("  songname        Play song directly (without .wav/.txt extension)\n");
     printf("  No args         Interactive menu mode\n");
 }
@@ -151,12 +156,26 @@ int main(int argc, char *argv[]) {
     int auto_off = 0;          // -o flag: turn off LEDs on exit
     int io_port = 0;           // -i flag: run as direct-IO control daemon on this UDP port
     int use_pwm = 0, do_calibrate = 0, do_demo = 0;
+    int have_explicit_files = 0;
     // Light output backend: 0 = gpio (default), 1 = pwm (required), 2 = auto.
     enum { OUTPUT_GPIO = 0, OUTPUT_PWM, OUTPUT_AUTO } output_mode = OUTPUT_GPIO;
     PwmConfig pwm_cfg;
     pwm_config_default(&pwm_cfg);
-    while ((opt = getopt(argc, argv, "vom:s:i:hpctL:" PWM_GETOPT)) != -1) {
+    static struct option longopts[] = {
+        {"audio", required_argument, 0, 1000},
+        {"show",  required_argument, 0, 1001},
+        {0, 0, 0, 0}
+    };
+    while ((opt = getopt_long(argc, argv, "vom:s:i:hpctL:" PWM_GETOPT, longopts, NULL)) != -1) {
         switch (opt) {
+            case 1000:
+                set_audio_file(optarg);
+                have_explicit_files = 1;
+                break;
+            case 1001:
+                set_show_file(optarg);
+                have_explicit_files = 1;
+                break;
             case 'v':
                 set_verbose_mode(1);
                 pwm_cfg.verbose = 1;
@@ -301,9 +320,9 @@ int main(int argc, char *argv[]) {
     if (signal(SIGTERM, signal_handler) == SIG_ERR) { exit(EXIT_FAILURE); }
     if (signal(SIGINT,  signal_handler) == SIG_ERR) { exit(EXIT_FAILURE); }
 
-    if (optind < argc) {
-    // Parameter mode: just play the given song
-    	play_song(argv[optind]);
+    if (optind < argc || have_explicit_files) {
+    // Parameter mode: just play the given song (or the explicit files)
+    	play_song(optind < argc ? argv[optind] : NULL);
     }
     else {
     // No parameter -> full menu mode

@@ -11,6 +11,11 @@ void play_song(const char *base_name);
 void reset_runtime_state(void);
 void set_verbose_mode(int enabled);
 void set_music_dir(const char *dir);
+
+// Explicit files, overriding the <song>.mp3/.cls2/.txt lookup. Paths may be
+// absolute or relative to the music directory. Empty string clears.
+void set_audio_file(const char *path);
+void set_show_file(const char *path);
 void set_auto_off(int enabled);
 int get_auto_off(void);
 

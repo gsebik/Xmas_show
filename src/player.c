@@ -36,6 +36,24 @@ static size_t audio_period_frames = 441;  // Default for 44100Hz
 #define MAX_PATH 512
 
 static char music_base_dir[MAX_PATH] = DEFAULT_MUSIC_DIR;
+static char audio_override[MAX_PATH] = "";
+static char show_override[MAX_PATH] = "";
+
+void set_audio_file(const char *path) {
+    snprintf(audio_override, sizeof audio_override, "%s", path ? path : "");
+}
+
+void set_show_file(const char *path) {
+    snprintf(show_override, sizeof show_override, "%s", path ? path : "");
+}
+
+// absolute path wins; otherwise try the music directory as well.
+static const char *resolve_path(const char *in, char *buf, size_t len) {
+    snprintf(buf, len, "%s", in);
+    if (in[0] == '/' || access(buf, R_OK) == 0) return buf;
+    snprintf(buf, len, "%s%s", music_base_dir, in);
+    return buf;
+}
 
 // --------------------------------------------------------------
 // Globals for real-time statistics
@@ -428,54 +446,84 @@ static int find_audio_file(char *out_path, size_t out_len, const char *base_name
 // Playback
 // --------------------------------------------------------------
 void play_song(const char *base_name) {
-    char audio_file[MAX_PATH], pattern_file[MAX_PATH];
+    char audio_file[MAX_PATH], pattern_file[MAX_PATH], cls2_file[MAX_PATH];
     int has_audio = 0;
+    const char *song = (base_name && base_name[0]) ? base_name : NULL;
 
-    // Check for audio file (optional)
-    if (find_audio_file(audio_file, sizeof(audio_file), base_name) == 0) {
+    // Audio: --audio PATH, otherwise <musicdir>/<song>.mp3 or .wav.
+    if (audio_override[0]) {
+        resolve_path(audio_override, audio_file, sizeof audio_file);
+        if (access(audio_file, R_OK) != 0) {
+            fprintf(stderr, "Audio file not found: %s\n", audio_file);
+            return;
+        }
+        has_audio = 1;
+    } else if (find_audio_file(audio_file, sizeof(audio_file), song) == 0) {
         has_audio = 1;
     }
 
-    int n = snprintf(pattern_file, sizeof(pattern_file), "%s%s.txt", music_base_dir, base_name);
-    if (n < 0 || (size_t)n >= sizeof(pattern_file)) {
-        fprintf(stderr, "Pattern file path too long\n");
-        return;
+    // Show file: --show PATH, else <song>.cls2 (PWM) or <song>.txt.
+    int explicit_show = show_override[0] != 0;
+    if (explicit_show) {
+        resolve_path(show_override, cls2_file, sizeof cls2_file);
+        snprintf(pattern_file, sizeof pattern_file, "%s", cls2_file);
+        if (access(pattern_file, R_OK) != 0) {
+            fprintf(stderr, "Show file not found: %s\n", pattern_file);
+            return;
+        }
+    } else {
+        int n = snprintf(pattern_file, sizeof(pattern_file), "%s%s.txt", music_base_dir, song);
+        if (n < 0 || (size_t)n >= sizeof(pattern_file)) {
+            fprintf(stderr, "Pattern file path too long\n");
+            return;
+        }
+
+        // In PWM mode a <song>.cls2 brightness file is preferred; the legacy
+        // <song>.txt on/off pattern still works (played as 0/255).
+        // The format is chosen by content, not by extension.
+        cls2_file[0] = 0;
+        if (pwm_mode) {
+            n = snprintf(cls2_file, sizeof(cls2_file), "%s%s.cls2", music_base_dir, song);
+            if (n <= 0 || (size_t)n >= sizeof(cls2_file)) cls2_file[0] = 0;
+        }
+
+        if (pwm_mode && cls2_file[0] && access(cls2_file, R_OK) == 0) {
+            snprintf(pattern_file, sizeof pattern_file, "%s", cls2_file);
+        } else if (access(pattern_file, R_OK) != 0) {
+            fprintf(stderr, "Pattern file not found: %s\n", pattern_file);
+            return;
+        }
     }
 
-    // In PWM mode a <song>.cls2 brightness file is preferred; the legacy
-    // <song>.txt on/off pattern still works (played as 0/255 at full speed).
-    // The format is chosen by content, not by extension.
-    char cls2_file[MAX_PATH];
-    int use_cls2 = 0;
-    if (pwm_mode) {
-        n = snprintf(cls2_file, sizeof(cls2_file), "%s%s.cls2", music_base_dir, base_name);
-        if (n > 0 && (size_t)n < sizeof(cls2_file) && access(cls2_file, R_OK) == 0)
-            use_cls2 = 1;
-    }
+    // The show file is the resolved path in both cases now.
+    int is_cls2 = cls2_is_cls2_file(pattern_file);
 
-    // A pattern file is required
-    if (!use_cls2 && access(pattern_file, R_OK) != 0) {
-        fprintf(stderr, "Pattern file not found: %s\n", pattern_file);
-        return;
+    // No song name given (explicit files): label the run after the file.
+    char song_buf[MAX_PATH];
+    if (!song) {
+        const char *src = has_audio ? audio_file : pattern_file;
+        const char *sl = strrchr(src, '/');
+        snprintf(song_buf, sizeof song_buf, "%s", sl ? sl + 1 : src);
+        char *dot = strrchr(song_buf, '.');
+        if (dot) *dot = 0;
+        song = song_buf;
     }
 
 #ifdef ENABLE_TRACE
     char report_file[128];
-    make_log_filename(report_file, sizeof(report_file), "playback_report", base_name);
+    make_log_filename(report_file, sizeof(report_file), "playback_report", song);
 #endif
 
-    printf("\n=== Starting playback of '%s' ===\n", base_name);
-    printf("Pattern file: %s\n", use_cls2 ? cls2_file : pattern_file);
+    printf("\n=== Starting playback of '%s' ===\n", song);
+    printf("Pattern file: %s\n", pattern_file);
 
     reset_runtime_state();
     if (pwm_mode) {
         char err[200];
-        int is_cls2 = use_cls2 && cls2_is_cls2_file(cls2_file);
-        int r = is_cls2 ? cls2_load(cls2_file, &pwm_show, err, sizeof err)
-                        : cls2_load_legacy(use_cls2 ? cls2_file : pattern_file,
-                                           &pwm_show, err, sizeof err);
-        if (use_cls2 && !is_cls2)
-            printf("Note: %s has no CLS2 header, playing it as on/off\n", cls2_file);
+        int r = is_cls2 ? cls2_load(pattern_file, &pwm_show, err, sizeof err)
+                        : cls2_load_legacy(pattern_file, &pwm_show, err, sizeof err);
+        if (explicit_show && !is_cls2)
+            printf("Note: %s has no CLS2 header, playing it as on/off\n", pattern_file);
         if (r < 0) {
             fprintf(stderr, "Cannot load light show: %s\n", err);
             return;
@@ -483,6 +531,10 @@ void play_song(const char *base_name) {
         printf("Loaded %zu PWM keyframes, %d channels, %.1f s\n",
                pwm_show.count, pwm_show.channels, pwm_show.end_ms / 1000.0);
     } else {
+        if (is_cls2) {
+            fprintf(stderr, "%s is a CLS2 brightness file: play it with -L pwm\n", pattern_file);
+            return;
+        }
         load_patterns(pattern_file);
         printf("Loaded %d patterns\n", pattern_count);
     }
@@ -629,5 +681,5 @@ void play_song(const char *base_name) {
         audio_stream = NULL;
     }
 
-    printf("Playback finished for '%s'.\n", base_name);
+    printf("Playback finished for '%s'.\n", song);
 }
