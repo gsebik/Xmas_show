@@ -102,6 +102,15 @@ int main(void) {
     CHECK(patterns[2].duration_ms == 520 && patterns[2].pattern == 0x00);   // 485 -> 1000
     CHECK(patterns[3].duration_ms == 10  && patterns[3].pattern == 0x80);   // last row applied
 
+    // --- format detection by content (not by file name)
+    write_file(tmp, "CLS2 2\n0 0 0 0\n");
+    CHECK(cls2_is_cls2_file(tmp) == 1);
+    write_file(tmp, "# comment\n\n0400 0000.0001\n");
+    CHECK(cls2_is_cls2_file(tmp) == 0);
+    write_file(tmp, "\n# x\nCLS2 8\n");
+    CHECK(cls2_is_cls2_file(tmp) == 1);
+    CHECK(cls2_is_cls2_file("/nonexistent") == 0);
+
     // --- error handling
     write_file(tmp, "CLS2 2\n0 0 1\n");                 CHECK(cls2_load(tmp, &s, err, sizeof err) < 0);
     write_file(tmp, "CLS2 2\n0 0 1 101\n");              CHECK(cls2_load(tmp, &s, err, sizeof err) < 0);

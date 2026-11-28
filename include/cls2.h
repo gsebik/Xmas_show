@@ -48,6 +48,11 @@ int  cls2_load(const char *path, Cls2Show *out, char *err, size_t errlen);
 // Bit order matches the old GPIO mapping: leftmost bit -> channel 0.
 int  cls2_load_legacy(const char *path, Cls2Show *out, char *err, size_t errlen);
 
+// 1 if the file's first non-comment line starts with "CLS2", 0 otherwise
+// (legacy on/off file). Lets the player choose by content, so a legacy file
+// saved with a .cls2 name still plays instead of failing.
+int  cls2_is_cls2_file(const char *path);
+
 void cls2_free(Cls2Show *s);
 
 // Finalize a show built in memory (sets start[] and end_ms). `f` must be

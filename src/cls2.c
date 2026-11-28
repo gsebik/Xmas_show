@@ -151,6 +151,22 @@ fail:
     return -1;
 }
 
+int cls2_is_cls2_file(const char *path) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    char line[256];
+    int is_cls2 = 0;
+    while (fgets(line, sizeof line, fp)) {
+        const char *p = line;
+        while (isspace((unsigned char)*p)) p++;
+        if (!*p || *p == '#') continue;
+        is_cls2 = (strncmp(p, "CLS2", 4) == 0);
+        break;
+    }
+    fclose(fp);
+    return is_cls2;
+}
+
 int cls2_load_legacy(const char *path, Cls2Show *out, char *err, size_t errlen) {
     memset(out, 0, sizeof *out);
     FILE *fp = fopen(path, "r");

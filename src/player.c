@@ -444,6 +444,7 @@ void play_song(const char *base_name) {
 
     // In PWM mode a <song>.cls2 brightness file is preferred; the legacy
     // <song>.txt on/off pattern still works (played as 0/255 at full speed).
+    // The format is chosen by content, not by extension.
     char cls2_file[MAX_PATH];
     int use_cls2 = 0;
     if (pwm_mode) {
@@ -469,8 +470,12 @@ void play_song(const char *base_name) {
     reset_runtime_state();
     if (pwm_mode) {
         char err[200];
-        int r = use_cls2 ? cls2_load(cls2_file, &pwm_show, err, sizeof err)
-                         : cls2_load_legacy(pattern_file, &pwm_show, err, sizeof err);
+        int is_cls2 = use_cls2 && cls2_is_cls2_file(cls2_file);
+        int r = is_cls2 ? cls2_load(cls2_file, &pwm_show, err, sizeof err)
+                        : cls2_load_legacy(use_cls2 ? cls2_file : pattern_file,
+                                           &pwm_show, err, sizeof err);
+        if (use_cls2 && !is_cls2)
+            printf("Note: %s has no CLS2 header, playing it as on/off\n", cls2_file);
         if (r < 0) {
             fprintf(stderr, "Cannot load light show: %s\n", err);
             return;
