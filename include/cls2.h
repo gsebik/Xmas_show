@@ -68,4 +68,11 @@ int  cls2_finalize(Cls2Show *s, char *err, size_t errlen);
 // handled (rescans).
 void cls2_eval(const Cls2Show *s, size_t *cursor, int64_t t_us, uint16_t out_q[CLS2_MAX_CH]);
 
+// Same, but channels whose bit is set in hard_mask are switches: they take
+// their TARGET value only (full on for any non-zero target, full off for
+// zero) with no fade. Used for the red/white relay, which must not be
+// driven at intermediate duty cycles.
+void cls2_eval_masked(const Cls2Show *s, size_t *cursor, int64_t t_us,
+                      uint16_t out_q[CLS2_MAX_CH], uint16_t hard_mask);
+
 #endif

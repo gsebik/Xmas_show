@@ -28,6 +28,7 @@ typedef struct {
     double  delay_ms;      // manual sync trim
     int     channels;      // channels driven, from channel 0 (default 8)
     int     trim[PCA9685_CHANNELS];  // per-channel max brightness %, default 100
+    uint16_t switches;     // mask: channels that are on/off only (default ch3)
     int     verbose;
 } PwmConfig;
 
@@ -35,7 +36,7 @@ void pwm_config_default(PwmConfig *c);
 
 // getopt string for the options below, and a handler. Returns 1 if `opt`
 // was a PWM option (applied to c), 0 if not, -1 on bad argument.
-#define PWM_GETOPT "D:A:f:g:Id:r:O:k:"
+#define PWM_GETOPT "D:A:f:g:Id:r:O:k:S:"
 int  pwm_parse_opt(PwmConfig *c, int opt, const char *arg);
 void pwm_print_options(void);
 

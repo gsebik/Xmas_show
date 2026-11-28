@@ -102,6 +102,18 @@ int main(void) {
     CHECK(patterns[2].duration_ms == 520 && patterns[2].pattern == 0x00);   // 485 -> 1000
     CHECK(patterns[3].duration_ms == 10  && patterns[3].pattern == 0x80);   // last row applied
 
+    // --- switch channels: channel 3 snaps to 0/100 and ignores fades
+    write_file(tmp, "CLS2 4\n0 0 0 0 0 0\n1000 500 0 0 0 100\n2000 500 0 0 0 0\n");
+    CHECK(cls2_load(tmp, &s, err, sizeof err) == 0);
+    cur = 0;
+    cls2_eval_masked(&s, &cur, 999000, q, 1u << 3);    CHECK(q[3] == 0);
+    cls2_eval_masked(&s, &cur, 1000000, q, 1u << 3);   CHECK(q[3] == CLS2_Q_MAX); // instant on
+    cls2_eval_masked(&s, &cur, 1200000, q, 1u << 3);   CHECK(q[3] == CLS2_Q_MAX); // held through fade
+    cur = 0;
+    cls2_eval(&s, &cur, 1200000, q);                   CHECK(q[3] > 0 && q[3] < CLS2_Q_MAX); // smooth without mask
+    cls2_eval_masked(&s, &cur, 2000000, q, 1u << 3);   CHECK(q[3] == 0);           // instant off
+    cls2_free(&s);
+
     // --- writer: CLS2 in, CLS2 out, same show
     write_file(tmp, "CLS2 2\n0 0 0 0\n1000 500 80 40.5\n3000 0 0 0\n");
     CHECK(cls2_load(tmp, &s, err, sizeof err) == 0);

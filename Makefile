@@ -51,7 +51,7 @@ else
 endif
 
 # Standalone PCA9685 bench tool: no ALSA/mpg123 needed
-PWM_SRC = src/pwmtool.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c
+PWM_SRC = src/pwmtool.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/gpio.c
 
 pwmtool: $(PWM_SRC)
 	$(CC) $(PWM_SRC) $(INCLUDE) $(CFLAGS) -lm -o $@
@@ -64,7 +64,7 @@ test: test/test_cls2.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_eng
 # Set capabilities for GPIO and real-time scheduling (run after build)
 setcap:
 	sudo setcap cap_sys_rawio,cap_sys_nice,cap_ipc_lock+ep sequencer
-	sudo setcap cap_sys_nice,cap_ipc_lock+ep pwmtool
+	sudo setcap cap_sys_rawio,cap_sys_nice,cap_ipc_lock+ep pwmtool
 
 # Dev tool: dump evaluated brightness for cross-checking the web simulator
 dump: test/cls2_dump.c src/cls2.c src/legacy_pattern.c

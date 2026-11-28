@@ -1,4 +1,12 @@
-11.28.2026 (2)
+11.28.2026 (3)
+ - -S: on/off-only (switch) channels, default channel 3 (red/white relay).
+   Non-zero targets snap to 100 %, fades ignored; cls2_eval_masked().
+ - pwmtool tickcheck: schedules edges, reads them back on a GPIO, reports
+   the error against the timeline (metronome timing verification).
+ - pwmtool convert: rewrite a legacy show as CLS2.
+ - test/generate_tick.py: metronome audio plus .txt and .cls2 shows.
+ - Light-show format is chosen by content, not by extension.
+
  - Output backend selection: -L gpio|pwm|auto (-p = -L pwm). "auto" uses the
    PCA9685 when it answers and falls back to GPIO. In PWM mode the GPIO lines
    are left untouched, so both can stay wired in parallel on the lamp drivers.

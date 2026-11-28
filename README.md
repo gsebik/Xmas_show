@@ -129,6 +129,7 @@ make pwmtool                 # standalone bench tool, no audio libs needed
 ./pwmtool all 50             # all channels at 50% (perceptual)
 ./pwmtool set 3 100          # only channel 3 fully on
 ./pwmtool all 12.5           # decimals are fine
+./pwmtool tickcheck 50       # scheduled vs measured edge timing (wire needed)
 
 ./sequencer -p songname      # plays songname.cls2 (else legacy songname.txt)
 ./sequencer -p -c            # calibrate;  -p -t  demo;  -p -s on|off
@@ -157,6 +158,33 @@ hardware), `-A 0x40`, `-f 1000` carrier Hz, `-g 2.2` gamma, `-I` invert for
 sink-wired LEDs, `-r 100` engine rate, `-d ms` audio-sync trim,
 `-k 100,100,60,...` per-channel max % (e.g. dim a too-bright strip),
 `-O hz` measured oscillator.
+
+### Switch channels
+
+The red/white relay on channel 3 must not be driven at intermediate duty
+cycles. It is a **switch** by default: any non-zero brightness in a row is
+applied as 100 % instantly and a row with 0 turns it off instantly, whatever
+the fade says. `-S` changes which channels behave that way (`-S none` to
+disable). The website follows the same rule, so a file written with e.g. 40 %
+on channel 3 lights the relay fully rather than buzzing at 40 %.
+
+### Metronome timing test
+
+`test/generate_tick.py` writes a matching `tick.wav`/`tick.mp3`, `tick.txt`
+and `tick.cls2` (a click every 500 ms, chase through the lamps, accent every
+4th beat). Play the same folder with `-L gpio` and `-L pwm` and the lamps
+should hit the clicks identically.
+
+For a measured check, wire PCA9685 channel 15 (`PWM` pin) to GPIO 16
+(physical pin 36, GND already shared) and run:
+
+```bash
+./pwmtool tickcheck 100
+```
+
+It flashes channel 15 on a 200 ms schedule, timestamps the edge on GPIO 16,
+and reports the error against the scheduled time plus the spread. `-G` and
+`-C` choose another GPIO/channel.
 
 ### CLS2 file format (`<song>.cls2`)
 

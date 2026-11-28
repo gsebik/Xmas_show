@@ -44,14 +44,26 @@ int cls2_finalize(Cls2Show *s, char *err, size_t errlen) {
     return 0;
 }
 
-void cls2_eval(const Cls2Show *s, size_t *cursor, int64_t t_us, uint16_t out[CLS2_MAX_CH]) {
+void cls2_eval_masked(const Cls2Show *s, size_t *cursor, int64_t t_us,
+                      uint16_t out[CLS2_MAX_CH], uint16_t hard_mask) {
     // Cursor holds (index of active frame + 1); 0 means "before first frame".
     size_t cur = *cursor;
     if (cur > 0 && (int64_t)s->f[cur - 1].t_ms * 1000 > t_us) cur = 0;   // went backwards
     while (cur < s->count && (int64_t)s->f[cur].t_ms * 1000 <= t_us) cur++;
     *cursor = cur;
-    for (int c = 0; c < CLS2_MAX_CH; ++c)
-        out[c] = (cur == 0 || c >= s->channels) ? 0 : frame_value_q(s, cur - 1, c, t_us);
+    for (int c = 0; c < CLS2_MAX_CH; ++c) {
+        if (cur == 0 || c >= s->channels) { out[c] = 0; continue; }
+        if (hard_mask & (1u << c)) {
+            // Switch: follow the row's target, not the interpolated fade.
+            out[c] = s->f[cur - 1].v[c] ? CLS2_Q_MAX : 0;
+        } else {
+            out[c] = frame_value_q(s, cur - 1, c, t_us);
+        }
+    }
+}
+
+void cls2_eval(const Cls2Show *s, size_t *cursor, int64_t t_us, uint16_t out[CLS2_MAX_CH]) {
+    cls2_eval_masked(s, cursor, t_us, out, 0);
 }
 
 // ------------------------------------------------------------------

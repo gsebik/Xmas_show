@@ -32,6 +32,7 @@ void pwm_config_default(PwmConfig *c) {
     c->gamma = 2.2;
     c->update_hz = 100;
     c->channels = 8;
+    c->switches = 1u << 3;               // channel 3 = red/white relay
     for (int i = 0; i < PCA9685_CHANNELS; ++i) c->trim[i] = 100;
 }
 
@@ -45,6 +46,21 @@ int pwm_parse_opt(PwmConfig *c, int opt, const char *arg) {
     case 'd': c->delay_ms = atof(arg); return 1;
     case 'r': c->update_hz = atoi(arg); return (c->update_hz >= 20 && c->update_hz <= 500) ? 1 : -1;
     case 'O': c->osc_hz = atof(arg); return (c->osc_hz > 1e6) ? 1 : -1;
+    case 'S': {                     // -S 3 or -S 3,7 or -S none: switch channels
+        c->switches = 0;
+        if (strcmp(arg, "none") == 0) return 1;
+        const char *p = arg;
+        while (*p) {
+            char *e;
+            long v = strtol(p, &e, 10);
+            if (e == p || v < 0 || v >= PCA9685_CHANNELS) return -1;
+            c->switches |= (uint16_t)(1u << v);
+            if (*e == ',') p = e + 1;
+            else if (*e == '\0') break;
+            else return -1;
+        }
+        return 1;
+    }
     case 'k': {                     // -k 100,100,80,...  per-channel max %
         const char *p = arg;
         for (int i = 0; i < PCA9685_CHANNELS && *p; ++i) {
@@ -70,6 +86,8 @@ void pwm_print_options(void) {
     printf("  -r hz           engine update rate 20..500 (default 100)\n");
     printf("  -d ms           shift lights later by ms (audio sync trim, may be negative)\n");
     printf("  -k p0,p1,...    per-channel max brightness in percent (default all 100)\n");
+    printf("  -S list         on/off-only channels (default 3 = red/white relay;\n");
+    printf("                  any non-zero target is applied as 100 %%, fades ignored)\n");
 }
 
 // ------------------------------------------------------------------
@@ -238,7 +256,7 @@ void *pwm_show_thread(void *arg) {
         int64_t show_us = (now - t0 + shift_ns) / 1000;
         int done = show_us >= end_us;
         if (done) show_us = end_us;
-        cls2_eval(show, &cursor, show_us, q8);
+        cls2_eval_masked(show, &cursor, show_us, q8, cfg.switches);
 
         int64_t w0 = now_ns();
         if (write_q(q8, last_pwm) < 0) errs++;

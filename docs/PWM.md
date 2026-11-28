@@ -198,6 +198,7 @@ web simulator saves (absolute by default) now play in both modes.
 | `-d ms` | `0` | Shift lights **later** by ms (negative = earlier). Audio sync trim. |
 | `-k p0,p1,..` | all 100 | Per-channel maximum brightness in percent, e.g. `-k 100,100,60` dims channel 2. |
 | `-n N` | `8` | (`pwmtool` only) channels driven, counted from 0. |
+| `-S list` | `3` | Switch channels (on/off only). Non-zero targets are applied as 100 % instantly, fades ignored; `-S none` disables. |
 | `-v` | off | Verbose: print latency, jitter and I2C statistics. |
 
 ### `sequencer`
@@ -219,6 +220,8 @@ direct-control daemon) works with every backend; in PWM mode it maps the
 | Command | Description |
 |---|---|
 | `info` | Open the chip, print frequency/bus/latency. |
+| `tickcheck [N]` | Flash channel 15, timestamp the edge on GPIO 16, report timing error (see below). |
+| `convert IN [OUT]` | Rewrite a legacy show as CLS2 (no hardware needed). |
 | `calibrate [N]` | Timing report over N ticks (default 500). |
 | `demo` | Built-in test show. |
 | `play FILE` | Play a CLS2 file (no audio). |
@@ -396,6 +399,36 @@ Design tips for show authors:
 | `Cannot load light show: line N: ...` | Fix the reported line in the `.cls2`. |
 | `make sequencer` fails on the Pi | `sudo apt install libasound2-dev libmpg123-dev`. `make pwmtool` never needs them. |
 | `bash: ./pwmtool: No such file` | You are not in the project directory (`cd ~/Xmas_show`). |
+
+## 10a. Timing test and switch channels
+
+### Measured timing
+
+Wire PCA9685 channel 15's `PWM` pin to GPIO 16 (physical pin 36; GND is
+already shared) and run:
+
+```bash
+./pwmtool tickcheck 100
+```
+
+The tool self-calibrates the write-to-edge delay, then schedules 100 edges
+200 ms apart, writing each one that delay early (the same compensation the
+show engine uses) and timestamping the actual edge. It prints the error
+against the scheduled time (median/mean/p99/max) and the spread. On the test
+Pi: median +117 us, spread 24 us.
+
+### Switch channels
+
+Channel 3 is the red/white relay and is a switch by default: a row with any
+non-zero value applies 100 % immediately, a row with 0 turns it off
+immediately, and fades are ignored. `-S 3,7` adds channels, `-S none` turns
+the behaviour off. This protects a relay from being driven with PWM.
+
+### Metronome files
+
+`python3 test/generate_tick.py` writes `tick.wav`/`tick.mp3`, `tick.txt` and
+`tick.cls2`: a click every 500 ms, one lamp chasing per click, every fourth
+accented with all lamps. Play the folder in both modes to compare.
 
 ## 11. Limits and future work
 
