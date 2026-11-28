@@ -52,8 +52,12 @@ setcap:
 	sudo setcap cap_sys_rawio,cap_sys_nice,cap_ipc_lock+ep sequencer
 	sudo setcap cap_sys_nice,cap_ipc_lock+ep pwmtool
 
+# Dev tool: dump evaluated brightness for cross-checking the web simulator
+dump: test/cls2_dump.c src/cls2.c src/legacy_pattern.c
+	$(CC) test/cls2_dump.c src/cls2.c src/legacy_pattern.c $(INCLUDE) $(CFLAGS) -o test/cls2_dump
+
 clean:
-	rm -f sequencer pwmtool test/test_cls2
+	rm -f sequencer pwmtool test/test_cls2 test/cls2_dump
 
 # Install libmpg123 on Raspberry Pi:
 #   sudo apt-get install libmpg123-dev

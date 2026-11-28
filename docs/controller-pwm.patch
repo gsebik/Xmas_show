@@ -1,0 +1,60 @@
+--- a/v43/main.js
++++ b/v43/main.js
+@@ -61,6 +61,11 @@
+     ioControlEnabled: process.env.IO_CONTROL_ENABLED === '1' || process.env.IO_CONTROL_ENABLED === 'true',
+     ioPort: parseInt(process.env.IO_PORT) || 5007,
+     ioRateLimitMs: parseInt(process.env.IO_RATE_LIMIT_MS) || 100,
++    // Light output backend for the sequencer: 'gpio' (default, unchanged),
++    // 'pwm' (PCA9685 required) or 'auto' (PCA9685 if present, else GPIO).
++    // PWM_OPTS carries extra player flags, e.g. "-I -k 100,100,80".
++    lightOutput: (process.env.LIGHT_OUTPUT || 'gpio').toLowerCase(),
++    pwmOpts: (process.env.PWM_OPTS || '').trim(),
+     // Legacy compat: the live v43.uni-obuda.hu control panel still sends the
+     // old IQRF/DPA-style commands (see LEGACY_BIT_MAP below) to these topics
+     // instead of the v43/console/app/request scheme above. Rather than
+@@ -429,6 +434,19 @@
+ 
+ // ============== Playback ==============
+ 
++// Sequencer flags that select the light output backend. gpio adds nothing,
++// so the command line is exactly the old one unless PWM is enabled.
++function lightOutputArgs() {
++    const args = [];
++    if (CONFIG.lightOutput === 'pwm' || CONFIG.lightOutput === 'auto') {
++        args.push('-L', CONFIG.lightOutput);
++        if (CONFIG.pwmOpts) {
++            for (const o of CONFIG.pwmOpts.split(/\s+/)) if (o) args.push(o);
++        }
++    }
++    return args;
++}
++
+ function playSingleTrack(trackName, onfinish) {
+     log('INFO', `Playing: ${trackName}`);
+ 
+@@ -439,7 +457,7 @@
+     sequencerArgs.push('-m', CONFIG.musicPath + trackName + '/');
+     sequencerArgs.push(trackName);
+ 
+-    playbackProcess = spawn(CONFIG.sequencerPath, sequencerArgs);
++    playbackProcess = spawn(CONFIG.sequencerPath, lightOutputArgs().concat(sequencerArgs));
+ 
+     playbackProcess.stdout.on('data', (data) => {
+         log('DEBUG', `Sequencer: ${data.toString().trim()}`);
+@@ -507,7 +525,7 @@
+ 
+ function spawnIoDaemon() {
+     log('INFO', `Starting IO daemon on 127.0.0.1:${CONFIG.ioPort}`);
+-    ioDaemonProcess = spawn(CONFIG.sequencerPath, ['-i', String(CONFIG.ioPort)]);
++    ioDaemonProcess = spawn(CONFIG.sequencerPath, lightOutputArgs().concat(['-i', String(CONFIG.ioPort)]));
+ 
+     ioDaemonProcess.stdout.on('data', (data) => {
+         log('DEBUG', `IO daemon: ${data.toString().trim()}`);
+@@ -878,6 +896,7 @@
+     log('INFO', `Mode: ${ceremonyMode ? 'CEREMONY (year order, fadeout>intro>fadein>song)' : 'NORMAL (random, fadeout>song>fadein)'}`);
+     log('INFO', `Music path: ${CONFIG.musicPath}`);
+     log('INFO', `Sequencer: ${CONFIG.sequencerPath}`);
++    log('INFO', `Light output: ${CONFIG.lightOutput}${CONFIG.pwmOpts ? ' (' + CONFIG.pwmOpts + ')' : ''}`);
+     const stepMinutes = ceremonyMode ? scheduleConfig.ceremonyStepMins : scheduleConfig.stepMins;
+     log('INFO', `Schedule: ${scheduleConfig.firstHour}:${zeroFill(scheduleConfig.firstMin, 2)} - ${scheduleConfig.lastHour}:${zeroFill(scheduleConfig.lastMin, 2)}, every ${stepMinutes} mins`);
+     log('INFO', `Loaded ${TRACK_LIST.length} tracks`);
