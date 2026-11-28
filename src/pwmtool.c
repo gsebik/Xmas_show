@@ -1,7 +1,8 @@
 // pwmtool: standalone PCA9685 bench tool (no audio libraries needed).
 //
 //   pwmtool [opts] info | calibrate [N] | demo | play file.cls2 |
-//                  legacy file.txt | set CH 0-100 | all 0-100 | off
+//                  legacy file.txt | convert IN [OUT] | set CH 0-100 |
+//                  all 0-100 | off
 #include "pwm_engine.h"
 #include "player.h"
 
@@ -23,6 +24,8 @@ static void usage(const char *p) {
            "  demo             built-in breathing/wave/crossfade/strobe show\n"
            "  play FILE        play a CLS2 file (no audio)\n"
            "  legacy FILE      play a legacy TTTT BBBB.BBBB file via PWM\n"
+           "  convert IN [OUT] rewrite IN as CLS2 (no hardware needed; default\n"
+           "                   OUT = IN with a .cls2 extension)\n"
            "  set CH PERCENT   set one channel 0..100 (others go to 0)\n"
            "  all PERCENT      set all channels 0..100 (decimals ok, e.g. 12.5)\n"
            "  off              all channels off\n"
@@ -51,6 +54,37 @@ int main(int argc, char **argv) {
     }
     if (optind >= argc) { usage(argv[0]); return 1; }
     const char *cmd = argv[optind];
+
+    // Conversion is a file operation: no chip, no realtime setup.
+    if (!strcmp(cmd, "convert")) {
+        if (optind + 1 >= argc) { usage(argv[0]); return 1; }
+        const char *in = argv[optind + 1];
+        char out[512];
+        if (optind + 2 < argc) {
+            snprintf(out, sizeof out, "%s", argv[optind + 2]);
+        } else {
+            const char *dot = strrchr(in, '.');
+            size_t base = dot ? (size_t)(dot - in) : strlen(in);
+            if (base + 6 >= sizeof out) { fprintf(stderr, "path too long\n"); return 1; }
+            snprintf(out, sizeof out, "%.*s.cls2", (int)base, in);
+            if (strcmp(out, in) == 0) {
+                fprintf(stderr, "input already ends in .cls2; give an output name\n");
+                return 1;
+            }
+        }
+        Cls2Show conv;
+        char cerr[200];
+        int r = cls2_is_cls2_file(in) ? cls2_load(in, &conv, cerr, sizeof cerr)
+                                      : cls2_load_legacy(in, &conv, cerr, sizeof cerr);
+        if (r < 0) { fprintf(stderr, "%s\n", cerr); return 1; }
+        if (cls2_write(out, &conv, cerr, sizeof cerr) < 0) {
+            fprintf(stderr, "%s\n", cerr); cls2_free(&conv); return 1;
+        }
+        printf("Converted %zu frames (%d channels, %.1f s) -> %s\n",
+               conv.count, conv.channels, conv.end_ms / 1000.0, out);
+        cls2_free(&conv);
+        return 0;
+    }
 
     signal(SIGINT, on_sig);
     signal(SIGTERM, on_sig);

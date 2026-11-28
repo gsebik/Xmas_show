@@ -151,6 +151,26 @@ fail:
     return -1;
 }
 
+int cls2_write(const char *path, const Cls2Show *s, char *err, size_t errlen) {
+    FILE *fp = fopen(path, "w");
+    if (!fp) { if (err) snprintf(err, errlen, "cannot write %s: %s", path, strerror(errno)); return -1; }
+    fprintf(fp, "CLS2 %d\n", s->channels);
+    for (size_t k = 0; k < s->count; ++k) {
+        const Cls2Frame *fr = &s->f[k];
+        fprintf(fp, "%u %u", fr->t_ms, fr->fade_ms);
+        for (int c = 0; c < s->channels; ++c) {
+            if (fr->v[c] % 10 == 0) fprintf(fp, " %u", fr->v[c] / 10);
+            else fprintf(fp, " %.1f", fr->v[c] / 10.0);
+        }
+        fputc('\n', fp);
+    }
+    if (fclose(fp) != 0) {
+        if (err) snprintf(err, errlen, "write failed for %s: %s", path, strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
 int cls2_is_cls2_file(const char *path) {
     FILE *fp = fopen(path, "r");
     if (!fp) return 0;

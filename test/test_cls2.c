@@ -102,6 +102,23 @@ int main(void) {
     CHECK(patterns[2].duration_ms == 520 && patterns[2].pattern == 0x00);   // 485 -> 1000
     CHECK(patterns[3].duration_ms == 10  && patterns[3].pattern == 0x80);   // last row applied
 
+    // --- writer: CLS2 in, CLS2 out, same show
+    write_file(tmp, "CLS2 2\n0 0 0 0\n1000 500 80 40.5\n3000 0 0 0\n");
+    CHECK(cls2_load(tmp, &s, err, sizeof err) == 0);
+    const char *outp = "/tmp/_cls2_write_test.cls2";
+    CHECK(cls2_write(outp, &s, err, sizeof err) == 0);
+    Cls2Show written;
+    CHECK(cls2_load(outp, &written, err, sizeof err) == 0);
+    CHECK(written.channels == 2 && written.count == 3 && written.end_ms == s.end_ms);
+    size_t cw = 0, cs = 0;
+    uint16_t qw[CLS2_MAX_CH], qs[CLS2_MAX_CH];
+    cls2_eval(&written, &cw, 1250000, qw);
+    cls2_eval(&s, &cs, 1250000, qs);
+    CHECK(qw[0] == qs[0] && qw[1] == qs[1]);
+    cls2_free(&written);
+    cls2_free(&s);
+    remove(outp);
+
     // --- format detection by content (not by file name)
     write_file(tmp, "CLS2 2\n0 0 0 0\n");
     CHECK(cls2_is_cls2_file(tmp) == 1);
