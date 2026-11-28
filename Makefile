@@ -26,7 +26,14 @@ SRC = src/main.c \
 
 all: sequencer pwmtool
 
-.PHONY: all test setcap clean
+.PHONY: all test setcap clean deps
+
+# The full player needs ALSA + mpg123 headers; pwmtool does not.
+AUDIO_DEPS_OK := $(shell printf '#include <alsa/asoundlib.h>\n#include <mpg123.h>\n' | $(CC) -E -x c - >/dev/null 2>&1 && echo 1)
+
+# Install the build dependencies (Debian/Raspberry Pi OS).
+deps:
+	sudo apt install -y libasound2-dev libmpg123-dev
 
 DEFINES = -D$(PLATFORM)
 ifeq ($(ENABLE_TRACE),1)
@@ -34,7 +41,14 @@ ifeq ($(ENABLE_TRACE),1)
 endif
 
 sequencer: $(SRC)
+ifeq ($(AUDIO_DEPS_OK),1)
 	$(CC) $(SRC) $(INCLUDE) $(CFLAGS) $(DEFINES) $(LDFLAGS) -o $@
+else
+	@echo "sequencer needs the ALSA and mpg123 development headers:"
+	@echo "  make deps        (or: sudo apt install libasound2-dev libmpg123-dev)"
+	@echo "Only the lights? 'make pwmtool' needs neither."
+	@exit 1
+endif
 
 # Standalone PCA9685 bench tool: no ALSA/mpg123 needed
 PWM_SRC = src/pwmtool.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c
