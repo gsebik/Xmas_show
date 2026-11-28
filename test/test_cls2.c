@@ -150,6 +150,12 @@ int main(void) {
     write_file(tmp, "CLS2 2\n0 0 -5 1\n");               CHECK(cls2_load(tmp, &s, err, sizeof err) < 0);
     CHECK(cls2_load("/nonexistent", &s, err, sizeof err) < 0);
 
+    // --- switch defaults follow the rig map: channel 4 is the R/W relay
+    {
+        PwmConfig d; pwm_config_default(&d);
+        CHECK(d.switches == (1u << 4));
+    }
+
     // --- engine in mock mode: demo runs and ends by itself
     PwmConfig c; pwm_config_default(&c);
     snprintf(c.dev, sizeof c.dev, "mock");

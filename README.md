@@ -165,7 +165,7 @@ sink-wired LEDs, `-r 100` engine rate, `-d ms` audio-sync trim,
 
 ### Switch channels
 
-The red/white relay on channel 3 must not be driven at intermediate duty
+The red/white relay on channel 4 must not be driven at intermediate duty
 cycles. It is a **switch** by default: any non-zero brightness in a row is
 applied as 100 % instantly and a row with 0 turns it off instantly, whatever
 the fade says. `-S` changes which channels behave that way (`-S none` to

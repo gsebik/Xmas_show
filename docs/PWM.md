@@ -198,7 +198,7 @@ web simulator saves (absolute by default) now play in both modes.
 | `-d ms` | `0` | Shift lights **later** by ms (negative = earlier). Audio sync trim. |
 | `-k p0,p1,..` | all 100 | Per-channel maximum brightness in percent, e.g. `-k 100,100,60` dims channel 2. |
 | `-n N` | `8` | (`pwmtool` only) channels driven, counted from 0. |
-| `-S list` | `3` | Switch channels (on/off only). Non-zero targets are applied as 100 % instantly, fades ignored; `-S none` disables. |
+| `-S list` | `4` | Switch channels (on/off only). Non-zero targets are applied as 100 % instantly, fades ignored; `-S none` disables. |
 | `-v` | off | Verbose: print latency, jitter and I2C statistics. |
 
 ### `sequencer`
@@ -420,9 +420,9 @@ Pi: median +117 us, spread 24 us.
 
 ### Switch channels
 
-Channel 3 is the red/white relay and is a switch by default: a row with any
+Channel 4 is the red/white relay and is a switch by default: a row with any
 non-zero value applies 100 % immediately, a row with 0 turns it off
-immediately, and fades are ignored. `-S 3,7` adds channels, `-S none` turns
+immediately, and fades are ignored. `-S 4,7` adds channels, `-S none` turns
 the behaviour off. This protects a relay from being driven with PWM.
 
 ### Metronome files

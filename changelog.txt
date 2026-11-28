@@ -1,4 +1,8 @@
-11.28.2026 (4)
+11.28.2026 (5)
+ - Fixed the channel map: 0 cab, 1 strip, 2 rear panto, 3 front panto,
+   4 red/white selector, 5 top, 6 left, 7 right. -S now defaults to 4;
+   previously it forced the front pantograph to 0/100 and dimmed the relay.
+
  - --audio FILE and --show FILE: play explicitly named files instead of
    deriving them from a song base name. The show format is detected by
    content; with both options no songname is needed.
