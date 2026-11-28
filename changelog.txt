@@ -1,3 +1,18 @@
+11.28.2026 (2)
+ - Output backend selection: -L gpio|pwm|auto (-p = -L pwm). "auto" uses the
+   PCA9685 when it answers and falls back to GPIO. In PWM mode the GPIO lines
+   are left untouched, so both can stay wired in parallel on the lamp drivers.
+ - -i direct-control daemon now works with PWM too: 0/1 -> 0 %/100 %.
+ - Legacy pattern files accept absolute times (@M:SS.mmm and @ms), the format
+   the web simulator saves by default, in both GPIO and PWM modes.
+
+11.28.2026
+ - PWM mode (-p): PCA9685 I2C driver (src/pca9685.c), CLS2 keyframe format with
+   per-frame fades (src/cls2.c), real-time engine with gamma, per-channel trim
+   and measured I2C latency compensation (src/pwm_engine.c).
+ - New standalone bench tool: make pwmtool (info/calibrate/demo/play/set/off).
+ - Host unit tests: make test.
+
 12.02.2025
  - Dynamic sample rate support: audio period frames now calculated at runtime
    based on actual sample rate (32kHz, 44.1kHz, 48kHz all supported)

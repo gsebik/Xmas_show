@@ -1,6 +1,6 @@
 CC = gcc
 CFLAGS = -Wall -O2 -pthread
-LDFLAGS = -lasound -lmpg123
+LDFLAGS = -lasound -lmpg123 -lm
 INCLUDE = -Iinclude
 
 # Platform: RPI1, RPI2, RPI3, RPI4 (default: RPI1)
@@ -17,10 +17,16 @@ SRC = src/main.c \
       src/io_daemon.c \
       src/setup_alsa.c \
       src/load.c \
+      src/legacy_pattern.c \
       src/audio.c \
-      src/log.c
+      src/log.c \
+      src/cls2.c \
+      src/pca9685.c \
+      src/pwm_engine.c
 
-all: sequencer
+all: sequencer pwmtool
+
+.PHONY: all test setcap clean
 
 DEFINES = -D$(PLATFORM)
 ifeq ($(ENABLE_TRACE),1)
@@ -30,12 +36,24 @@ endif
 sequencer: $(SRC)
 	$(CC) $(SRC) $(INCLUDE) $(CFLAGS) $(DEFINES) $(LDFLAGS) -o $@
 
+# Standalone PCA9685 bench tool: no ALSA/mpg123 needed
+PWM_SRC = src/pwmtool.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c
+
+pwmtool: $(PWM_SRC)
+	$(CC) $(PWM_SRC) $(INCLUDE) $(CFLAGS) -lm -o $@
+
+# Host unit tests (no hardware, no audio libs)
+test: test/test_cls2.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c
+	$(CC) test/test_cls2.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c $(INCLUDE) $(CFLAGS) -lm -o test/test_cls2
+	./test/test_cls2
+
 # Set capabilities for GPIO and real-time scheduling (run after build)
 setcap:
-	sudo setcap cap_sys_rawio,cap_sys_nice+ep sequencer
+	sudo setcap cap_sys_rawio,cap_sys_nice,cap_ipc_lock+ep sequencer
+	sudo setcap cap_sys_nice,cap_ipc_lock+ep pwmtool
 
 clean:
-	rm -f sequencer
+	rm -f sequencer pwmtool test/test_cls2
 
 # Install libmpg123 on Raspberry Pi:
 #   sudo apt-get install libmpg123-dev

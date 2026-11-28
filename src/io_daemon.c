@@ -1,6 +1,7 @@
 #include "io_daemon.h"
 #include "gpio.h"
 #include "player.h"
+#include "pwm_engine.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +11,11 @@
 #include <syslog.h>
 
 #define IO_NUM_LINES 8
+
+// Last commanded pattern. With the PCA9685 the chip is write-only from this
+// process's point of view (a full register read-back adds latency), so the
+// shadow is what "query" and the ack report.
+static int pwm_bits[IO_NUM_LINES];
 
 static void bits_to_string(const int *values, char *out) {
     for (int i = 0; i < IO_NUM_LINES; ++i)
@@ -28,9 +34,10 @@ static int string_to_bits(const char *s, int *values_out) {
     return (n == IO_NUM_LINES) ? 0 : -1;
 }
 
-static void send_state_ack(int sock, struct sockaddr_in *client, socklen_t clen) {
+static void send_state_ack(int sock, struct sockaddr_in *client, socklen_t clen, int use_pwm) {
     int values[IO_NUM_LINES];
-    gpio_read_bits(led_lines, IO_NUM_LINES, values);
+    if (use_pwm) memcpy(values, pwm_bits, sizeof values);
+    else gpio_read_bits(led_lines, IO_NUM_LINES, values);
     char bits[IO_NUM_LINES + 1];
     bits_to_string(values, bits);
 
@@ -45,7 +52,7 @@ static void send_error_ack(int sock, struct sockaddr_in *client, socklen_t clen,
     sendto(sock, reply, strlen(reply), 0, (struct sockaddr *)client, clen);
 }
 
-void run_io_daemon(int port) {
+void run_io_daemon(int port, int use_pwm) {
     int sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock < 0) { perror("io_daemon socket"); return; }
 
@@ -65,7 +72,8 @@ void run_io_daemon(int port) {
     struct timeval tv = { .tv_sec = 0, .tv_usec = 200000 };
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-    printf("IO daemon listening on 127.0.0.1:%d (direct GPIO control)\n", port);
+    printf("IO daemon listening on 127.0.0.1:%d (%s control)\n", port,
+           use_pwm ? "PCA9685 PWM" : "direct GPIO");
     syslog(LOG_INFO, "IO daemon listening on 127.0.0.1:%d", port);
 
     char buf[256];
@@ -88,8 +96,18 @@ void run_io_daemon(int port) {
             int values[IO_NUM_LINES];
             if (sscanf(p, "\"leds\"%*[: ]\"%15[^\"]\"", leds_str) == 1 &&
                 string_to_bits(leds_str, values) == 0) {
-                gpio_write_bits(led_lines, IO_NUM_LINES, values);
-                send_state_ack(sock, &client, clen);
+                if (use_pwm) {
+                    // 0/1 -> 0 %/100 %: same on/off semantics and timing as
+                    // the GPIO lines, so the controller's API is unchanged.
+                    double pct[PCA9685_CHANNELS];
+                    for (int i = 0; i < PCA9685_CHANNELS; ++i)
+                        pct[i] = (i < IO_NUM_LINES && values[i]) ? 100.0 : 0.0;
+                    pwm_set_pct(pct);
+                    memcpy(pwm_bits, values, sizeof pwm_bits);
+                } else {
+                    gpio_write_bits(led_lines, IO_NUM_LINES, values);
+                }
+                send_state_ack(sock, &client, clen, use_pwm);
             } else {
                 send_error_ack(sock, &client, clen, "leds must be 8 chars of 0/1");
             }
@@ -97,7 +115,7 @@ void run_io_daemon(int port) {
         }
 
         if (strstr(buf, "\"query\"")) {
-            send_state_ack(sock, &client, clen);
+            send_state_ack(sock, &client, clen, use_pwm);
             continue;
         }
 

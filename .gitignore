@@ -1,2 +1,4 @@
 sequencer
+pwmtool
 *.o
+test/test_cls2

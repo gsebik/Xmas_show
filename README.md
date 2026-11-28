@@ -92,11 +92,19 @@ Note: Capabilities must be re-applied after each recompile.
 Pattern files (`.txt`) must match the audio filename. Each line:
 
 ```
-TTTT BBBB.BBBB
+TTTT BBBB.BBBB          # relative: hold this pattern for TTTT ms
+@M:SS.mmm BBBB.BBBB     # absolute: switch at this show time
+@MILLISECONDS BBBB.BBBB # absolute: switch at that many ms
 ```
 
 - `TTTT`: Duration in milliseconds (minimum 10ms)
-- `BBBB.BBBB`: 8-bit LED pattern (1=on, 0=off), dot is optional separator
+- `@...`: Absolute time; a gap before it holds the previous pattern (the
+  show starts dark), so the file lines up with the audio at any point.
+  These are the two absolute forms the web simulator saves. All three forms
+  can be mixed freely; `#` starts a comment line.
+- `BBBB.BBBB`: 8-bit LED pattern (1=on, 0=off), dot is optional separator,
+  leftmost bit = channel 0 (the web simulator writes `7654.3210`, so the
+  leftmost character is the cab channel)
 
 Example:
 ```
@@ -104,6 +112,86 @@ Example:
 0050 0101.0011
 0200 1111.1111
 ```
+
+## PWM mode (PCA9685, `-p`)
+
+> Full documentation: [docs/PWM.md](docs/PWM.md)
+
+Instead of 8 on/off GPIO lines, the lights can be driven by an Adafruit
+PCA9685 16-channel 12-bit PWM board over I2C (channels 0..7 by default), so
+lights can fade, breathe and flash between levels rather than only on/off.
+
+```bash
+make pwmtool                 # standalone bench tool, no audio libs needed
+./pwmtool info               # chip found? frequency, bus clock, latency
+./pwmtool calibrate          # latency / jitter report for this bus
+./pwmtool demo               # breathing, wave, cross-fade, strobe
+./pwmtool all 50             # all channels at 50% (perceptual)
+./pwmtool set 3 100          # only channel 3 fully on
+./pwmtool all 12.5           # decimals are fine
+
+./sequencer -p songname      # plays songname.cls2 (else legacy songname.txt)
+./sequencer -p -c            # calibrate;  -p -t  demo;  -p -s on|off
+make test                    # host unit tests (no hardware)
+```
+
+### Choosing the output (`-L`)
+
+`-p` is a shortcut for `-L pwm`. `-L` picks the backend explicitly:
+
+| `-L` | Behaviour |
+|---|---|
+| `gpio` | default, unchanged: 8 on/off GPIO lines |
+| `pwm` | PCA9685 required; exits with an error if the board is missing |
+| `auto` | PCA9685 if it answers, otherwise GPIO |
+
+In PWM mode the GPIO lines are not touched at all (not even switched to
+outputs), so GPIO and the PCA9685 can stay wired in parallel on the same
+lamp drivers and only the active backend drives them. That makes swapping
+back a matter of unplugging the board and setting `-L gpio` (or `auto` with
+it unplugged). `-i` works with either backend: the direct-control daemon
+maps its 0/1 pattern to 0 %/100 %, with the same 10 ms timing as GPIO.
+
+PWM options (both tools): `-D dev` (default `/dev/i2c-1`, `mock` = no
+hardware), `-A 0x40`, `-f 1000` carrier Hz, `-g 2.2` gamma, `-I` invert for
+sink-wired LEDs, `-r 100` engine rate, `-d ms` audio-sync trim,
+`-k 100,100,60,...` per-channel max % (e.g. dim a too-bright strip),
+`-O hz` measured oscillator.
+
+### CLS2 file format (`<song>.cls2`)
+
+```
+CLS2 8                      # header: number of channels (1..16)
+# time_ms fade_ms  ch0 ch1 ... ch7      (brightness 0..100 %, decimals ok)
+0      0     0   0    ...
+1000   500   100 12.5 ...     # at t=1.0 s, fade to these over 500 ms
+```
+
+- Absolute timestamps (non-decreasing), 1 ms resolution; `fade 0` = instant.
+- A new line during a running fade starts from the *current* brightness.
+- Values are perceptual: the engine applies gamma (2.2) and interpolates in
+  the perceptual domain, so fades look linear. 100 -> true 100 % duty (full-on bit).
+- Legacy pattern files still play in PWM mode (as 0/100 %), including the
+  `@M:SS.mmm` / `@ms` absolute forms, and map leftmost bit -> channel 0,
+  same as the GPIO wiring order.
+- See `test/example.cls2`.
+
+### How timing works
+
+Every 10 ms (SCHED_FIFO 80, `-r` to change) the engine evaluates the show,
+applies gamma + trim, and sends **one** burst I2C write for all channels, and
+only if something changed. At start it measures the real transaction time of
+that burst on your bus and evaluates the show that far ahead, so the light
+*lands* when the timeline says. `-d` adds a manual trim (lights later) to line
+the show up with ALSA output latency. `./pwmtool calibrate` reports the I2C
+clock (from the device tree), burst time, jitter and max sustainable rate.
+
+Burst time (8 ch = 34 bytes): ~3.1 ms at 100 kHz, ~0.8 ms at 400 kHz. Prefer
+400 kHz: add `dtparam=i2c_arm=on,i2c_arm_baudrate=400000` to
+`/boot/firmware/config.txt`. The PCA9685 tops out at ~1.5 kHz PWM (not
+4-10 kHz) and its oscillator is +/-~10%, so use `-O` if you measure it.
+Channel ON edges are staggered to avoid a current surge when many lights
+light at once.
 
 ## Hardware Requirements
 

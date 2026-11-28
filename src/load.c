@@ -1,4 +1,5 @@
 ﻿#include "load.h"
+#include "legacy_pattern.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -114,30 +115,55 @@ void free_wav_mmap(WavData *wav)
     memset(wav, 0, sizeof(*wav));
 }
 
+// Append one on/off pattern with the legacy 10 ms rounding.
+static void push_pattern(int dur, uint8_t p) {
+    if (pattern_count >= MAX_PATTERNS) return;
+    if (dur < 10) dur = 10;                 // minimum 10ms
+    dur = ((dur + 5) / 10) * 10;            // round to nearest 10ms
+    patterns[pattern_count++] = (Pattern){dur, p};
+}
+
 void load_patterns(const char *filename) {
     FILE *f = fopen(filename, "r");
     if (!f) { perror("pattern open"); exit(1); }
 
-    char line[64];
+    char line[128];
     pattern_count = 0;
+
+    // Relative lines advance the show clock by their duration. Absolute "@"
+    // lines (what the web simulator saves by default) jump it to a fixed
+    // time; the gap in between holds whatever was last shown, starting from
+    // "all off" at t=0.
+    uint32_t t = 0;
+    uint8_t cur_bits = 0;
+    int pending_abs = 0;        // last row was absolute: its state still needs showing
 
     while (fgets(line, sizeof(line), f)) {
         if (pattern_count >= MAX_PATTERNS) {
             fprintf(stderr, "Too many patterns!\n");
             break;
         }
-        int dur; char bits[10];
-        if (sscanf(line, "%d %9s", &dur, bits) == 2) {
-            if (dur < 10) dur = 10;  // minimum 10ms
-            dur = ((dur + 5) / 10) * 10;  // round to nearest 10ms
-            uint8_t p = 0;
-            for (int i = 0, j = 0; i < 8 && bits[j]; ++j) {
-                if (bits[j] == '.') continue;
-                p = (p << 1) | (bits[j] == '1' ? 1 : 0);
-                ++i;
-            }
-            patterns[pattern_count++] = (Pattern){dur, p};
+        LegacyRecord rec;
+        if (!legacy_parse_line(line, &rec)) continue;
+
+        if (rec.has_time) {
+            uint32_t when = rec.time_ms < t ? t : rec.time_ms;   // keep non-decreasing
+            if (when > t) push_pattern((int)(when - t), cur_bits);
+            cur_bits = rec.bits;
+            t = when;
+            pending_abs = 1;
+            continue;
         }
+
+        push_pattern(rec.duration_ms, rec.bits);
+        int dur = rec.duration_ms < 10 ? 10 : ((rec.duration_ms + 5) / 10) * 10;
+        t += (uint32_t)dur;
+        pending_abs = 0;
     }
+
+    // An absolute row has no duration of its own; show the last one briefly
+    // so it is applied instead of being swallowed by the end of the file.
+    if (pending_abs) push_pattern(10, cur_bits);
+
     fclose(f);
 }

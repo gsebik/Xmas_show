@@ -4,6 +4,7 @@
 #include "load.h"
 #include "audio.h"
 #include "log.h"
+#include "pwm_engine.h"
 
 #include <pthread.h>
 #include <sched.h>
@@ -68,6 +69,12 @@ static int verbose_mode = 0;
 static int auto_off_mode = 0;
 
 static AudioStream *audio_stream = NULL;
+
+// PWM mode (-p): lights go to the PCA9685 via the CLS2 engine
+static int pwm_mode = 0;
+static Cls2Show pwm_show;
+
+void set_pwm_mode(int enabled) { pwm_mode = enabled; }
 
 // --------------------------------------------------------------
 // Utility functions
@@ -435,8 +442,18 @@ void play_song(const char *base_name) {
         return;
     }
 
-    // Pattern file is required
-    if (access(pattern_file, R_OK) != 0) {
+    // In PWM mode a <song>.cls2 brightness file is preferred; the legacy
+    // <song>.txt on/off pattern still works (played as 0/255 at full speed).
+    char cls2_file[MAX_PATH];
+    int use_cls2 = 0;
+    if (pwm_mode) {
+        n = snprintf(cls2_file, sizeof(cls2_file), "%s%s.cls2", music_base_dir, base_name);
+        if (n > 0 && (size_t)n < sizeof(cls2_file) && access(cls2_file, R_OK) == 0)
+            use_cls2 = 1;
+    }
+
+    // A pattern file is required
+    if (!use_cls2 && access(pattern_file, R_OK) != 0) {
         fprintf(stderr, "Pattern file not found: %s\n", pattern_file);
         return;
     }
@@ -447,12 +464,23 @@ void play_song(const char *base_name) {
 #endif
 
     printf("\n=== Starting playback of '%s' ===\n", base_name);
-    printf("Pattern file: %s\n", pattern_file);
+    printf("Pattern file: %s\n", use_cls2 ? cls2_file : pattern_file);
 
     reset_runtime_state();
-    load_patterns(pattern_file);
-
-    printf("Loaded %d patterns\n", pattern_count);
+    if (pwm_mode) {
+        char err[200];
+        int r = use_cls2 ? cls2_load(cls2_file, &pwm_show, err, sizeof err)
+                         : cls2_load_legacy(pattern_file, &pwm_show, err, sizeof err);
+        if (r < 0) {
+            fprintf(stderr, "Cannot load light show: %s\n", err);
+            return;
+        }
+        printf("Loaded %zu PWM keyframes, %d channels, %.1f s\n",
+               pwm_show.count, pwm_show.channels, pwm_show.end_ms / 1000.0);
+    } else {
+        load_patterns(pattern_file);
+        printf("Loaded %d patterns\n", pattern_count);
+    }
 
     // Record start time (always needed for stats)
     clock_gettime(CLOCK_MONOTONIC, &playback_start_time);
@@ -505,11 +533,14 @@ void play_song(const char *base_name) {
     pthread_attr_setschedpolicy(&led_attr, SCHED_FIFO);
     pthread_attr_setschedparam(&led_attr, &led_param);
 
-    int rc = pthread_create(&led_thread, &led_attr, led_thread_fn, NULL);
+    void *(*light_fn)(void *) = pwm_mode ? pwm_show_thread : led_thread_fn;
+    void *light_arg = pwm_mode ? (void *)&pwm_show : NULL;
+
+    int rc = pthread_create(&led_thread, &led_attr, light_fn, light_arg);
     if (rc != 0) {
         fprintf(stderr, "Warning: Failed to create LED thread with SCHED_FIFO (rc=%d), trying default\n", rc);
         pthread_attr_init(&led_attr);
-        pthread_create(&led_thread, &led_attr, led_thread_fn, NULL);
+        pthread_create(&led_thread, &led_attr, light_fn, light_arg);
     }
 
     if (has_audio) {
@@ -532,8 +563,10 @@ void play_song(const char *base_name) {
 
     // Only turn off LEDs if auto_off_mode is enabled (-o flag)
     if (auto_off_mode) {
-        gpio_all_off(led_lines, 8);
+        if (pwm_mode) pwm_all_off();
+        else gpio_all_off(led_lines, 8);
     }
+    if (pwm_mode) cls2_free(&pwm_show);
 
     if (has_audio) {
         alsa_close();
