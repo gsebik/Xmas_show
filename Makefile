@@ -57,9 +57,11 @@ pwmtool: $(PWM_SRC)
 	$(CC) $(PWM_SRC) $(INCLUDE) $(CFLAGS) -lm -o $@
 
 # Host unit tests (no hardware, no audio libs)
-test: test/test_cls2.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c
+test: test/test_cls2.c test/test_frames.c src/cls2.c src/clsframes.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c
 	$(CC) test/test_cls2.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c $(INCLUDE) $(CFLAGS) -lm -o test/test_cls2
 	./test/test_cls2
+	$(CC) test/test_frames.c src/clsframes.c $(INCLUDE) $(CFLAGS) -o test/test_frames
+	./test/test_frames
 
 # Set capabilities for GPIO and real-time scheduling (run after build)
 setcap:
@@ -71,7 +73,7 @@ dump: test/cls2_dump.c src/cls2.c src/legacy_pattern.c
 	$(CC) test/cls2_dump.c src/cls2.c src/legacy_pattern.c $(INCLUDE) $(CFLAGS) -o test/cls2_dump
 
 clean:
-	rm -f sequencer pwmtool test/test_cls2 test/cls2_dump
+	rm -f sequencer pwmtool test/test_cls2 test/test_frames test/cls2_dump
 
 # Install libmpg123 on Raspberry Pi:
 #   sudo apt-get install libmpg123-dev

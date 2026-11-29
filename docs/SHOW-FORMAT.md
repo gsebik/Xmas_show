@@ -345,9 +345,12 @@ the flash began. That is the difference between an accent and an override.
 | Golden tests | done (`test/test-show-project.js`) |
 | Train `.cls2` export from a project | done |
 | Editor uses projects for save/open | to build |
-| Native (C) frame reader + audio clock | to build |
+| Native (C) frame reader | done (`clsframes.c`, `test/test_frames.c`) |
+| Audio-locked playback + output routing | to build |
 | Rig patch + DMX output | to build |
 | Addressable pixel output | later, after frame playback is proven |
 
-The next step is the native reader and the audio clock on the test rig, using
-the frame files this implementation produces.
+The native reader is implemented and checks the same golden frames as the JS
+compiler. The next step is playback: derive show time from the audio actually
+played, send the newest due frame to PWM, and add the rig patch and DMX output
+on the test rig.
