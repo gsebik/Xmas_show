@@ -111,7 +111,32 @@ int main(void) {
     CHECK(clsframes_value(&f, 500, -1) == 0);
 
     CHECK(f.manifest && strstr(f.manifest, "cab.level") != NULL);
+    CHECK(clsframes_channel_for(&f, "cab.level") == CAB);
+    CHECK(clsframes_channel_for(&f, "front.color.g") == FRONT_G);
+    CHECK(clsframes_channel_for(&f, "no.such") == -1);
     clsframes_free(&f);
+
+    // The same show exported as FSEQ: 8-bit channels, padded to one universe.
+    CHECK(clsframes_load("test/example.fseq", &f, err, sizeof err) == 0);
+    CHECK(f.source == CLSF_SOURCE_FSEQ);
+    CHECK(f.frame_step_ms == FRAME_MS);
+    CHECK(f.frame_count == 200);
+    CHECK(f.channels == 512);
+    CHECK(f.duration_ms == 2000);
+    CHECK(f.key_count == 7);
+    CHECK(clsframes_channel_for(&f, "cab.level") == CAB);
+    CHECK(clsframes_channel_for(&f, "front.color.g") == FRONT_G);
+    // 51/255 of full scale in 8-bit becomes 51*257 in the 16-bit view
+    CHECK(clsframes_value(&f, 500, CAB) == 51 * 257);
+    CHECK(clsframes_value(&f, 500, STRIP) == 64 * 257);
+    CHECK(clsframes_value(&f, 500, RW) == 0);
+    CHECK(clsframes_value(&f, 1000, RW) == 65535);
+    CHECK(clsframes_value(&f, 500, FRONT_G) == 51 * 257);
+    clsframes_free(&f);
+
+    CHECK(frames_is_frame_file("test/example.clsframes") == 1);
+    CHECK(frames_is_frame_file("test/example.fseq") == 1);
+    CHECK(frames_is_frame_file("Makefile") == 0);
 
     // error paths
     make_broken();

@@ -125,6 +125,9 @@ static inline uint16_t q_to_pwm(uint16_t q, int trim) {
     return (uint16_t)v;
 }
 
+static uint16_t hw_last[PCA9685_CHANNELS];
+static int hw_last_valid = 0;
+
 static int write_q(const uint16_t *q8, uint16_t *last_pwm) {
     uint16_t out[PCA9685_CHANNELS];
     int changed = 0;
@@ -184,6 +187,7 @@ int pwm_start(const PwmConfig *c) {
     }
     build_lut(cfg.gamma);
     started = 1;
+    hw_last_valid = 0;
 
     // Measure the real transaction time on this bus (outputs go dark: every
     // song starts from all-off anyway).
@@ -217,6 +221,34 @@ int pwm_set_pct(const double *pct) {
         q[c] = (uint16_t)(p * 10.0 + 0.5) * CLS2_Q_PER_PERMILLE;
     }
     return write_q(q, last);
+}
+
+// Percentage-per-channel output for the frame player. Unlike pwm_set_pct()
+// this keeps the last written values, so a quiet show does not spend the I2C
+// bus, and it guarantees "nonzero in, nonzero out": a level above zero never
+// rounds down to fully off, which would erase the low end the editor authored.
+int pwm_write_pct(const double *pct, const int *is_switch, int n) {
+    if (!started) return -1;
+    uint16_t out[PCA9685_CHANNELS];
+    int ch = cfg.channels;
+    if (n < ch) ch = n;
+    int changed = !hw_last_valid;
+    for (int c = 0; c < ch; c++) {
+        double p = pct[c];
+        if (is_switch && is_switch[c]) p = p >= 50.0 ? 100.0 : 0.0;
+        if (p < 0) p = 0;
+        if (p > 100) p = 100;
+        uint32_t q = (uint32_t)lround(p * 10.0) * CLS2_Q_PER_PERMILLE;
+        if (q > CLS2_Q_MAX) q = CLS2_Q_MAX;
+        out[c] = q_to_pwm((uint16_t)q, cfg.trim[c]);
+        if (p > 0 && out[c] == 0) out[c] = 1;
+        if (!hw_last_valid || out[c] != hw_last[c]) changed = 1;
+    }
+    if (!changed) return 0;
+    if (pca9685_write(0, ch, out) < 0) return -1;
+    memcpy(hw_last, out, sizeof(uint16_t) * (size_t)ch);
+    hw_last_valid = 1;
+    return 0;
 }
 
 int pwm_set_all_pct(double pct) {

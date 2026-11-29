@@ -70,6 +70,10 @@ Note: Capabilities must be re-applied after each recompile.
 ./sequencer -L auto --audio /path/song.mp3 --show /path/show.cls2
 ./sequencer -L pwm --audio song.mp3 --show /path/old-show.txt
 
+# Compiled frames (logical 16-bit) and FSEQ, with a rig patch for DMX
+./sequencer -L pwm --audio song.mp3 --show song.clsframes
+./sequencer -L pwm --audio song.mp3 --show song.fseq --rig ceremony.rig.json
+
 # Verbose mode (print timing stats)
 ./sequencer -v songname
 
@@ -134,6 +138,9 @@ make pwmtool                 # standalone bench tool, no audio libs needed
 ./pwmtool set 3 100          # only channel 3 fully on
 ./pwmtool all 12.5           # decimals are fine
 ./pwmtool tickcheck 50       # scheduled vs measured edge timing (wire needed)
+./pwmtool framecheck song.clsframes      # print PWM/DMX values, no hardware
+./pwmtool -D mock frames song.clsframes  # play frames on the bench clock
+./pwmtool rig train.rig.json             # write the default train rig
 
 ./sequencer -p songname      # plays songname.cls2 (else legacy songname.txt)
 ./sequencer -p -c            # calibrate;  -p -t  demo;  -p -s on|off
@@ -189,6 +196,19 @@ For a measured check, wire PCA9685 channel 15 (`PWM` pin) to GPIO 16
 It flashes channel 15 on a 200 ms schedule, timestamps the edge on GPIO 16,
 and reports the error against the scheduled time plus the spread. `-G` and
 `-C` choose another GPIO/channel.
+
+### Compiled frames and FSEQ
+
+A project (`*.show.json`) compiles to `.clsframes` (our own 16-bit logical
+container) or `.fseq` (8-bit FSEQ v2 for xLights/FPP and DMX gateways).
+Hardware addresses live in a rig patch (`*.rig.json`), never in the show.
+See [docs/SHOW-FORMAT.md](docs/SHOW-FORMAT.md) for the formats and the
+`tools/show-project.js` CLI in the web editor repository.
+
+`--show` chooses the loader by content, so `.txt`, `.cls2`, `.clsframes` and
+`.fseq` all play, and existing files are unchanged. With audio, the frame
+player is clocked from the ALSA playback position; without audio it runs on a
+monotonic clock.
 
 ### CLS2 file format (`<song>.cls2`)
 

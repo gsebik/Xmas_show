@@ -164,6 +164,7 @@ int main(int argc, char *argv[]) {
     static struct option longopts[] = {
         {"audio", required_argument, 0, 1000},
         {"show",  required_argument, 0, 1001},
+        {"rig",   required_argument, 0, 1002},
         {0, 0, 0, 0}
     };
     while ((opt = getopt_long(argc, argv, "vom:s:i:hpctL:" PWM_GETOPT, longopts, NULL)) != -1) {
@@ -174,6 +175,10 @@ int main(int argc, char *argv[]) {
                 break;
             case 1001:
                 set_show_file(optarg);
+                have_explicit_files = 1;
+                break;
+            case 1002:
+                set_rig_file(optarg);
                 have_explicit_files = 1;
                 break;
             case 'v':

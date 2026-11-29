@@ -21,6 +21,13 @@ SRC = src/main.c \
       src/audio.c \
       src/log.c \
       src/cls2.c \
+      src/clsframes.c \
+      src/json.c \
+      src/rig.c \
+      src/frame_engine.c \
+      src/frame_engine_hw.c \
+      src/audio_clock.c \
+      src/dmx.c \
       src/pca9685.c \
       src/pwm_engine.c
 
@@ -51,17 +58,21 @@ else
 endif
 
 # Standalone PCA9685 bench tool: no ALSA/mpg123 needed
-PWM_SRC = src/pwmtool.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/gpio.c
+PWM_SRC = src/pwmtool.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/gpio.c \
+          src/clsframes.c src/json.c src/rig.c src/frame_engine.c src/frame_engine_hw.c \
+          src/audio_clock.c src/dmx.c
 
 pwmtool: $(PWM_SRC)
 	$(CC) $(PWM_SRC) $(INCLUDE) $(CFLAGS) -lm -o $@
 
 # Host unit tests (no hardware, no audio libs)
-test: test/test_cls2.c test/test_frames.c src/cls2.c src/clsframes.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c
+test: test/test_cls2.c test/test_frames.c test/test_frame_engine.c src/cls2.c src/clsframes.c src/json.c src/rig.c src/frame_engine.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c
 	$(CC) test/test_cls2.c src/cls2.c src/legacy_pattern.c src/pca9685.c src/pwm_engine.c src/load.c $(INCLUDE) $(CFLAGS) -lm -o test/test_cls2
 	./test/test_cls2
-	$(CC) test/test_frames.c src/clsframes.c $(INCLUDE) $(CFLAGS) -o test/test_frames
+	$(CC) test/test_frames.c src/clsframes.c src/json.c $(INCLUDE) $(CFLAGS) -o test/test_frames
 	./test/test_frames
+	$(CC) test/test_frame_engine.c src/clsframes.c src/json.c src/rig.c src/frame_engine.c src/dmx.c src/audio_clock.c $(INCLUDE) $(CFLAGS) -o test/test_frame_engine
+	./test/test_frame_engine
 
 # Set capabilities for GPIO and real-time scheduling (run after build)
 setcap:
@@ -73,7 +84,7 @@ dump: test/cls2_dump.c src/cls2.c src/legacy_pattern.c
 	$(CC) test/cls2_dump.c src/cls2.c src/legacy_pattern.c $(INCLUDE) $(CFLAGS) -o test/cls2_dump
 
 clean:
-	rm -f sequencer pwmtool test/test_cls2 test/test_frames test/cls2_dump
+	rm -f sequencer pwmtool test/test_cls2 test/test_frames test/test_frame_engine test/cls2_dump
 
 # Install libmpg123 on Raspberry Pi:
 #   sudo apt-get install libmpg123-dev

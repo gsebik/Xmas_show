@@ -1,12 +1,16 @@
 // pwmtool: standalone PCA9685 bench tool (no audio libraries needed).
 //
 //   pwmtool [opts] info | calibrate [N] | demo | play file.cls2 |
-//                  legacy file.txt | convert IN [OUT] | set CH 0-100 |
-//                  all 0-100 | off | tickcheck [N]
+//                  frames FILE [RIG] | framecheck FILE [RIG] |
+//                  rig OUT.rig.json | legacy file.txt | convert IN [OUT] |
+//                  set CH 0-100 | all 0-100 | off | tickcheck [N]
 #include "pwm_engine.h"
 #include "player.h"
 #include "gpio.h"
 #include "pca9685.h"
+#include "clsframes.h"
+#include "rig.h"
+#include "frame_engine.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +30,10 @@ static void usage(const char *p) {
            "  calibrate [N]    measure I2C latency/jitter (N ticks, default 500)\n"
            "  demo             built-in breathing/wave/crossfade/strobe show\n"
            "  play FILE        play a CLS2 file (no audio)\n"
+           "  frames FILE [RIG] play compiled frames (.clsframes/.fseq) on the\n"
+           "                   bench clock, mapped through a rig patch\n"
+           "  framecheck FILE [RIG] print sampled PWM/DMX values, no hardware\n"
+           "  rig OUT.rig.json write the default train rig patch\n"
            "  legacy FILE      play a legacy TTTT BBBB.BBBB file via PWM\n"
            "  convert IN [OUT] rewrite IN as CLS2 (no hardware needed; default\n"
            "                   OUT = IN with a .cls2 extension)\n"
@@ -161,6 +169,85 @@ static int run_show(Cls2Show *s) {
     return 0;
 }
 
+static int load_frames_rig(const char *path, const char *rigpath,
+                           ClsFrames *f, Rig *rig, FrameShow *show, char *err, size_t errlen) {
+    if (clsframes_load(path, f, err, errlen) < 0) return -1;
+    if (rigpath) {
+        if (rig_load(rigpath, rig, err, errlen) < 0) { clsframes_free(f); return -1; }
+    } else {
+        rig_default_train(rig);
+    }
+    FrameConfig cfg;
+    frame_config_default(&cfg);
+    cfg.verbose = 1;
+    if (frame_show_prepare(show, f, rig, &cfg, err, errlen) < 0) {
+        clsframes_free(f);
+        return -1;
+    }
+    return 0;
+}
+
+static int framecheck(const char *path, const char *rigpath) {
+    ClsFrames f;
+    Rig rig;
+    FrameShow show;
+    char err[200];
+    if (load_frames_rig(path, rigpath, &f, &rig, &show, err, sizeof err) < 0) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    printf("frames: %u x %u @ %u ms, %.2f s (%s)\n", f.frame_count, f.channels,
+           f.frame_step_ms, f.duration_ms / 1000.0,
+           f.source == CLSF_SOURCE_FSEQ ? "FSEQ" : "CLSF");
+    printf("rig:    PWM chs %d, DMX %s slots %d\n",
+           show.bound.pwm_used, rig.dmx_dev[0] ? rig.dmx_dev : "(none)", show.bound.dmx_used);
+
+    for (int i = 0; i <= 4; i++) {
+        uint32_t t = (uint32_t)((uint64_t)f.duration_ms * (uint32_t)i / 4);
+        if (t >= f.duration_ms && t > 0) t = f.duration_ms - 1;
+        double pct[RIG_PWM_CHANNELS];
+        int sw[RIG_PWM_CHANNELS];
+        uint8_t slots[RIG_DMX_SLOTS + 1];
+        frame_show_sample(&show, t, pct, sw, slots);
+        printf("%6u ms  pwm:", t);
+        for (int c = 0; c < show.bound.pwm_used; c++) {
+            if (show.bound.pwm_index[c] < 0) printf("   --");
+            else printf(" %5.1f%s", pct[c], sw[c] ? "*" : " ");
+        }
+        if (show.bound.dmx_used) {
+            printf("  dmx:");
+            for (int sl = 1; sl <= show.bound.dmx_used; sl++)
+                if (show.bound.dmx_index[sl] >= 0) printf(" %d=%u", sl, slots[sl]);
+        }
+        printf("\n");
+    }
+    clsframes_free(&f);
+    return 0;
+}
+
+static int run_frames(const char *path, const char *rigpath) {
+    ClsFrames f;
+    Rig rig;
+    FrameShow show;
+    char err[200];
+    if (load_frames_rig(path, rigpath, &f, &rig, &show, err, sizeof err) < 0) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    if (frame_show_attach_hardware(&show, &rig, 0, err, sizeof err) < 0) {
+        fprintf(stderr, "%s\n", err);
+        clsframes_free(&f);
+        return 1;
+    }
+    show.stop_flag = (volatile int *)&stop_requested;
+    printf("Playing %u frames x %u channels @ %u ms, %.2f s\n",
+           f.frame_count, f.channels, f.frame_step_ms, f.duration_ms / 1000.0);
+    frame_show_thread(&show);
+    frame_show_close_hardware(&show);
+    clsframes_free(&f);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     PwmConfig c;
     pwm_config_default(&c);
@@ -178,7 +265,20 @@ int main(int argc, char **argv) {
     if (optind >= argc) { usage(argv[0]); return 1; }
     const char *cmd = argv[optind];
 
-    // Conversion is a file operation: no chip, no realtime setup.
+    // File operations: no chip, no realtime setup.
+    if (!strcmp(cmd, "rig")) {
+        if (optind + 1 >= argc) { usage(argv[0]); return 1; }
+        if (rig_write_default(argv[optind + 1]) < 0) {
+            fprintf(stderr, "cannot write %s\n", argv[optind + 1]);
+            return 1;
+        }
+        printf("Wrote %s\n", argv[optind + 1]);
+        return 0;
+    }
+    if (!strcmp(cmd, "framecheck")) {
+        if (optind + 1 >= argc) { usage(argv[0]); return 1; }
+        return framecheck(argv[optind + 1], optind + 2 < argc ? argv[optind + 2] : NULL);
+    }
     if (!strcmp(cmd, "convert")) {
         if (optind + 1 >= argc) { usage(argv[0]); return 1; }
         const char *in = argv[optind + 1];
@@ -224,6 +324,9 @@ int main(int argc, char **argv) {
         if (pwm_make_demo(&show, c.channels) < 0) { fprintf(stderr, "demo failed\n"); rc = 1; }
         else { run_show(&show); cls2_free(&show); }
         pwm_all_off();
+    } else if (!strcmp(cmd, "frames")) {
+        if (optind + 1 >= argc) { usage(argv[0]); rc = 1; }
+        else rc = run_frames(argv[optind + 1], optind + 2 < argc ? argv[optind + 2] : NULL);
     } else if (!strcmp(cmd, "play") || !strcmp(cmd, "legacy")) {
         if (optind + 1 >= argc) { usage(argv[0]); rc = 1; }
         else {

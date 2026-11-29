@@ -2,3 +2,5 @@ sequencer
 pwmtool
 *.o
 test/test_cls2
+test/test_frames
+test/test_frame_engine

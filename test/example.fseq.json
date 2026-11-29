@@ -1,0 +1,52 @@
+{
+  "format": "cls-fseq",
+  "version": 1,
+  "frameStepMs": 10,
+  "channels": 512,
+  "frameCount": 200,
+  "durationMs": 2000,
+  "scalars": [
+    {
+      "key": "cab.level",
+      "prop": "level",
+      "component": null,
+      "index": 0
+    },
+    {
+      "key": "strip.level",
+      "prop": "level",
+      "component": null,
+      "index": 1
+    },
+    {
+      "key": "rw.state",
+      "prop": "state",
+      "component": null,
+      "index": 2
+    },
+    {
+      "key": "front.level",
+      "prop": "level",
+      "component": null,
+      "index": 3
+    },
+    {
+      "key": "front.color.r",
+      "prop": "color",
+      "component": 0,
+      "index": 4
+    },
+    {
+      "key": "front.color.g",
+      "prop": "color",
+      "component": 1,
+      "index": 5
+    },
+    {
+      "key": "front.color.b",
+      "prop": "color",
+      "component": 2,
+      "index": 6
+    }
+  ]
+}

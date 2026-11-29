@@ -269,38 +269,65 @@ written with channel 4 as a hard switch. The authored end state is kept; the
 exporter does not append a blackout. A DMX-only fixture is reported as
 omitted.
 
+### FSEQ export (interoperability)
+
+`tools/show-project.js fseq song.show.json song.fseq` writes the same compiled
+frames as an uncompressed, non-sparse **FSEQ v2** file: 32-byte header,
+8-bit channels, frame-major, padded to whole 512-channel universes. FSEQ has
+no channel names, so the exporter also writes `song.fseq.json` with the
+scalar keys and their channel indices. Our player reads the sidecar when it is
+present; a raw FSEQ without one is mapped by rig channel index.
+
+Only uncompressed v2 files are read. Compressed, sparse, 16-bit and other
+variants are rejected with a message instead of guessed at. `fseq2cls2`
+converts a frame file back to CLS2 through the sidecar keys.
+
+Reading an FSEQ gives 8-bit values; the player expands each byte to 16 bits
+(`b * 257`) so the rest of the pipeline sees the same logical domain as CLSF.
+That is also why an FSEQ quantises slow fades to 8-bit steps: use CLSF when
+the train's 12-bit PWM resolution matters.
+
 ---
 
 ## 6. Rig patch (separate file)
 
-The patch is the only place that names hardware. A first shape:
+The patch is the only place that names hardware. Implemented shape
+(`src/rig.c`, `test/test_frame_engine.c`):
 
 ```json
 {
   "format": "cls-rig", "version": 1,
-  "outputs": [
-    { "id": "pwm", "type": "pca9685", "device": "/dev/i2c-1",
-      "address": "0x40", "frequencyHz": 1000, "gamma": 2.2 },
-    { "id": "dmx", "type": "dmx-usb", "device": "auto", "universe": 1 }
-  ],
+  "pwm": { "device": "/dev/i2c-1", "address": "0x40", "channels": 8,
+           "frequencyHz": 1000, "gamma": 2.2 },
+  "dmx": { "device": "/dev/dmx0", "universe": 1 },
   "map": [
-    { "scalar": "cab.level",   "output": "pwm", "channel": 0 },
-    { "scalar": "rw.state",    "output": "pwm", "channel": 4 },
-    { "scalar": "front.color.r","output": "dmx", "universe": 1, "slot": 100 },
-    { "scalar": "front.color.g","output": "dmx", "universe": 1, "slot": 101 },
-    { "scalar": "front.color.b","output": "dmx", "universe": 1, "slot": 102 }
+    { "scalar": "cab.level",    "pwm": 0 },
+    { "scalar": "rw.state",     "pwm": 4, "switch": true },
+    { "scalar": "front.level",  "dmx": 100 },
+    { "scalar": "front.color.r","dmx": 101 },
+    { "scalar": "front.color.g","dmx": 102 },
+    { "scalar": "front.color.b","dmx": 103 }
   ]
 }
 ```
 
 Rules: PWM channels are 0-based, DMX slots are 1-based; two scalars may not
-write one physical slot; the selector is written as a hard 0/100; missing
-optional fixtures are reported; a fixture profile (not the song) defines its
-R/G/B offsets. `train`, `reflectors` and `ceremony` are separate patch files
-over one show.
+write one physical slot; the selector is written as a hard 0/100; a map entry
+may use `"channel": N` (0-based frame index) for a show without names;
+`"optional": true` skips a missing fixture instead of failing. `train`,
+`reflectors` and `ceremony` are separate patch files over one show.
 
-The patch format is not implemented yet; it is specified here so the frame
-format does not grow hardware fields.
+`pwmtool rig train.rig.json` writes the default train patch for editing. With
+no `--rig`, the player uses the train map, with a positional fallback for raw
+FSEQ files that carry no channel names.
+
+### DMX output
+
+DMX is sent over the serial adapter at 250 kbaud, 8N2: a break by switching
+to a slower baud for one zero byte, a mark-after-break, then the start code
+and 512 slots. Output is single-universe in v1. The writer is tested with an
+in-memory mock (`dmx_open("mock")`); a real adapter was not attached to either
+test machine at the time of writing.
 
 ---
 
@@ -344,13 +371,43 @@ the flash began. That is the difference between an accent and an override.
 | Frame compile + binary reader/writer | done (`show-project.js`, JS) |
 | Golden tests | done (`test/test-show-project.js`) |
 | Train `.cls2` export from a project | done |
-| Editor uses projects for save/open | to build |
-| Native (C) frame reader | done (`clsframes.c`, `test/test_frames.c`) |
-| Audio-locked playback + output routing | to build |
-| Rig patch + DMX output | to build |
+| Editor uses projects for save/open | done (Save project / open `.show.json`) |
+| Native (C) frame reader (CLSF + FSEQ) | done (`clsframes.c`, `test/test_frames.c`) |
+| FSEQ export + sidecar | done (`fseq.js`, `tools/show-project.js fseq`) |
+| Frame playback on an audio clock | done (`frame_engine.c`, `audio_clock.c`) |
+| Rig patch | done (`rig.c`, `test/test_frame_engine.c`) |
+| DMX output | implemented, mock-tested; no adapter on the bench yet |
 | Addressable pixel output | later, after frame playback is proven |
 
-The native reader is implemented and checks the same golden frames as the JS
-compiler. The next step is playback: derive show time from the audio actually
-played, send the newest due frame to PWM, and add the rig patch and DMX output
-on the test rig.
+How to play a compiled show on the train:
+
+```
+node tools/show-project.js fseq     song.show.json song.fseq
+node tools/show-project.js frames   song.show.json song.clsframes
+node tools/show-project.js cls2frames existing.cls2 song.clsframes
+
+./sequencer -L pwm --audio song.mp3 --show song.clsframes
+./sequencer -L pwm --audio song.mp3 --show song.fseq --rig ceremony.rig.json
+./pwmtool framecheck song.clsframes        # values only, no hardware
+./pwmtool -D mock frames song.clsframes    # play on the bench clock
+```
+
+`--show` picks the loader by content, so `.cls2`, `.txt`, `.clsframes` and
+`.fseq` all work and the old files are untouched.
+
+**Clock:** while audio plays, the frame player takes its show time from the
+ALSA playback position (frames written minus frames still buffered), not from
+when its thread started. Before the first audio write it waits at frame 0.
+Without audio it uses a monotonic clock, which is what `pwmtool frames` and
+bench tests do.
+
+**Verified on the test Pi:** a 2.00 s frame file played against a 2.52 s audio
+file ended at 2.52 s with the show sampled to its last frame; the camera saw
+the cab driven by the frame path at the same brightness as `pwmtool set 0
+100` (216.7 vs 55.5 off). The audio-lock path could not be exercised on the
+dev machine (no ALSA sink that consumes), only on the Pi.
+
+**Limitation:** the editor keeps only the effect currently being tuned
+editable. Earlier effects are baked into the saved base curves, so reopening
+a project lets you continue editing the last effect, not step back through
+all of them.

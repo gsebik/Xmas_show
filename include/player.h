@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <signal.h>
+#include "audio_clock.h"
 
 // Global stop flag - set by signal handler in main.c
 extern volatile sig_atomic_t stop_requested;
@@ -16,11 +17,15 @@ void set_music_dir(const char *dir);
 // absolute or relative to the music directory. Empty string clears.
 void set_audio_file(const char *path);
 void set_show_file(const char *path);
+void set_rig_file(const char *path);
 void set_auto_off(int enabled);
 int get_auto_off(void);
 
 // Drive the lights through the PCA9685 PWM engine (see pwm_engine.h)
 // instead of the 8 GPIO lines. Call after pwm_start().
 void set_pwm_mode(int enabled);
+
+// Show time from the audio actually played, in ms (-1 before playback).
+double audio_playback_ms(void);
 
 #endif

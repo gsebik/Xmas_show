@@ -47,6 +47,9 @@ void pwm_stop(void);
 // Immediately set all configured channels to the same / individual percent (0..100).
 int  pwm_set_all_pct(double pct);
 int  pwm_set_pct(const double *pct);   // one value per configured channel
+// Frame-player output: percentages plus optional hard-switch flags, writing
+// only when something changed. A nonzero level is never mapped to fully off.
+int  pwm_write_pct(const double *pct, const int *is_switch, int n);
 int  pwm_all_off(void);
 
 // Playback thread body: arg = const Cls2Show*. Runs until the show ends or

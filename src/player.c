@@ -5,6 +5,10 @@
 #include "audio.h"
 #include "log.h"
 #include "pwm_engine.h"
+#include "clsframes.h"
+#include "rig.h"
+#include "frame_engine.h"
+#include "audio_clock.h"
 
 #include <pthread.h>
 #include <sched.h>
@@ -38,6 +42,7 @@ static size_t audio_period_frames = 441;  // Default for 44100Hz
 static char music_base_dir[MAX_PATH] = DEFAULT_MUSIC_DIR;
 static char audio_override[MAX_PATH] = "";
 static char show_override[MAX_PATH] = "";
+static char rig_override[MAX_PATH] = "";
 
 void set_audio_file(const char *path) {
     snprintf(audio_override, sizeof audio_override, "%s", path ? path : "");
@@ -45,6 +50,10 @@ void set_audio_file(const char *path) {
 
 void set_show_file(const char *path) {
     snprintf(show_override, sizeof show_override, "%s", path ? path : "");
+}
+
+void set_rig_file(const char *path) {
+    snprintf(rig_override, sizeof rig_override, "%s", path ? path : "");
 }
 
 // absolute path wins; otherwise try the music directory as well.
@@ -88,6 +97,13 @@ static int auto_off_mode = 0;
 
 static AudioStream *audio_stream = NULL;
 
+// Frame playback (CLSF or FSEQ) and the rig that maps it to outputs.
+static ClsFrames frame_show;
+static Rig        frame_rig;
+static FrameShow  frame_play;
+static int        frame_mode = 0;
+static int64_t    audio_frames_written = 0;
+
 // PWM mode (-p): lights go to the PCA9685 via the CLS2 engine
 static int pwm_mode = 0;
 static Cls2Show pwm_show;
@@ -109,6 +125,8 @@ static long time_diff_ns(struct timespec start, struct timespec end) {
 
 void reset_runtime_state(void) {
     audio_sample_index = 0;
+    audio_frames_written = 0;
+    audio_clock_reset();
     underrun_count = 0;
     buffer_stall_count = 0;
     gpio_shadow = 0;
@@ -281,6 +299,7 @@ static void *audio_thread_fn(void *arg) {
             }
 
             snd_pcm_sframes_t written = snd_pcm_writei(pcm, local_buffer, frames_read);
+            if (written > 0) audio_frames_written += written;
             if (written < 0) {
                 underrun_count++;
                 if (underrun_count <= 10 || underrun_count % 50 == 0)
@@ -299,6 +318,9 @@ static void *audio_thread_fn(void *arg) {
             if (snd_pcm_delay(pcm, &delay) < 0)
                 delay = 0;
         }
+
+        if (audio_stream && audio_stream->sample_rate > 0)
+            audio_clock_update(audio_frames_written, delay, (int)audio_stream->sample_rate);
 
         clock_gettime(CLOCK_MONOTONIC, &end_time);
         long jitter = time_diff_us(next_time, start_time);
@@ -497,6 +519,7 @@ void play_song(const char *base_name) {
 
     // The show file is the resolved path in both cases now.
     int is_cls2 = cls2_is_cls2_file(pattern_file);
+    int is_frames = frames_is_frame_file(pattern_file);
 
     // No song name given (explicit files): label the run after the file.
     char song_buf[MAX_PATH];
@@ -518,21 +541,57 @@ void play_song(const char *base_name) {
     printf("Pattern file: %s\n", pattern_file);
 
     reset_runtime_state();
+    frame_mode = 0;
     if (pwm_mode) {
         char err[200];
-        int r = is_cls2 ? cls2_load(pattern_file, &pwm_show, err, sizeof err)
-                        : cls2_load_legacy(pattern_file, &pwm_show, err, sizeof err);
-        if (explicit_show && !is_cls2)
-            printf("Note: %s has no CLS2 header, playing it as on/off\n", pattern_file);
-        if (r < 0) {
-            fprintf(stderr, "Cannot load light show: %s\n", err);
-            return;
+        if (is_frames) {
+            if (clsframes_load(pattern_file, &frame_show, err, sizeof err) < 0) {
+                fprintf(stderr, "Cannot load frames: %s\n", err);
+                return;
+            }
+            if (rig_override[0]) {
+                char rbuf[MAX_PATH];
+                resolve_path(rig_override, rbuf, sizeof rbuf);
+                if (rig_load(rbuf, &frame_rig, err, sizeof err) < 0) {
+                    fprintf(stderr, "Cannot load rig: %s\n", err);
+                    clsframes_free(&frame_show);
+                    return;
+                }
+                printf("Rig: %s\n", rbuf);
+            } else {
+                rig_default_train(&frame_rig);
+            }
+            FrameConfig fc;
+            frame_config_default(&fc);
+            fc.verbose = verbose_mode;
+            if (frame_show_prepare(&frame_play, &frame_show, &frame_rig, &fc, err, sizeof err) < 0) {
+                fprintf(stderr, "Cannot map the show to the rig: %s\n", err);
+                clsframes_free(&frame_show);
+                return;
+            }
+            frame_mode = 1;
+            printf("Loaded %s: %u frames x %u channels @ %u ms, %.2f s\n",
+                   frame_show.source == CLSF_SOURCE_FSEQ ? "FSEQ" : "CLSF frames",
+                   frame_show.frame_count, frame_show.channels,
+                   frame_show.frame_step_ms, frame_show.duration_ms / 1000.0);
+            if (frame_rig.dmx_dev[0])
+                printf("DMX: %s, universe %d, %d slots mapped\n",
+                       frame_rig.dmx_dev, frame_rig.dmx_universe, frame_play.bound.dmx_used);
+        } else {
+            int r = is_cls2 ? cls2_load(pattern_file, &pwm_show, err, sizeof err)
+                            : cls2_load_legacy(pattern_file, &pwm_show, err, sizeof err);
+            if (explicit_show && !is_cls2)
+                printf("Note: %s has no CLS2 header, playing it as on/off\n", pattern_file);
+            if (r < 0) {
+                fprintf(stderr, "Cannot load light show: %s\n", err);
+                return;
+            }
+            printf("Loaded %zu PWM keyframes, %d channels, %.1f s\n",
+                   pwm_show.count, pwm_show.channels, pwm_show.end_ms / 1000.0);
         }
-        printf("Loaded %zu PWM keyframes, %d channels, %.1f s\n",
-               pwm_show.count, pwm_show.channels, pwm_show.end_ms / 1000.0);
     } else {
-        if (is_cls2) {
-            fprintf(stderr, "%s is a CLS2 brightness file: play it with -L pwm\n", pattern_file);
+        if (is_cls2 || is_frames) {
+            fprintf(stderr, "%s is a brightness/frame file: play it with -L pwm\n", pattern_file);
             return;
         }
         load_patterns(pattern_file);
@@ -579,6 +638,18 @@ void play_song(const char *base_name) {
         printf("No audio file found, playing LED pattern only\n");
     }
 
+    if (frame_mode) {
+        frame_play.stop_flag = (volatile int *)&stop_requested;
+        char err[200];
+        if (frame_show_attach_hardware(&frame_play, &frame_rig, has_audio, err, sizeof err) < 0) {
+            fprintf(stderr, "Cannot start outputs: %s\n", err);
+            clsframes_free(&frame_show);
+            frame_mode = 0;
+            return;
+        }
+        if (!has_audio) printf("No audio: frames play on a monotonic clock\n");
+    }
+
     pthread_t audio_thread, led_thread;
 
     struct sched_param audio_param = {.sched_priority = 75};
@@ -590,8 +661,12 @@ void play_song(const char *base_name) {
     pthread_attr_setschedpolicy(&led_attr, SCHED_FIFO);
     pthread_attr_setschedparam(&led_attr, &led_param);
 
-    void *(*light_fn)(void *) = pwm_mode ? pwm_show_thread : led_thread_fn;
-    void *light_arg = pwm_mode ? (void *)&pwm_show : NULL;
+    void *(*light_fn)(void *) = pwm_mode
+        ? (frame_mode ? frame_show_thread : pwm_show_thread)
+        : led_thread_fn;
+    void *light_arg = pwm_mode
+        ? (frame_mode ? (void *)&frame_play : (void *)&pwm_show)
+        : NULL;
 
     int rc = pthread_create(&led_thread, &led_attr, light_fn, light_arg);
     if (rc != 0) {
@@ -623,7 +698,13 @@ void play_song(const char *base_name) {
         if (pwm_mode) pwm_all_off();
         else gpio_all_off(led_lines, 8);
     }
-    if (pwm_mode) cls2_free(&pwm_show);
+    if (frame_mode) {
+        frame_show_close_hardware(&frame_play);
+        clsframes_free(&frame_show);
+        frame_mode = 0;
+    } else if (pwm_mode) {
+        cls2_free(&pwm_show);
+    }
 
     if (has_audio) {
         alsa_close();
