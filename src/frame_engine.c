@@ -22,6 +22,12 @@ int frame_show_prepare(FrameShow *s, const ClsFrames *f, const Rig *r,
         return -1;
     }
     if (rig_bind(r, f, &s->bound, err, errlen) < 0) return -1;
+    if (s->bound.pwm_used == 0 && s->bound.dmx_used == 0) {
+        if (err && errlen)
+            snprintf(err, errlen, "the rig maps none of this show's channels "
+                                  "(check fixture names or use a rig with channel indices)");
+        return -1;
+    }
     s->frames = f;
     s->rig = r;
     s->cfg = cfg ? *cfg : (FrameConfig){ 100.0, 40.0, 0 };

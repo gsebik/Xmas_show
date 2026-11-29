@@ -184,6 +184,18 @@ int main(void) {
     CHECK(pct[0] > 24.9 && pct[0] < 25.1);        // channel 1 is the strip
     clsframes_free(&f);
 
+    // ---------------------------------------------------------------- nothing mapped
+    {
+        write_text("/tmp/_cls_none.rig.json",
+            "{\"format\":\"cls-rig\",\"version\":1,\"map\":["
+            "{\"scalar\":\"no.such.channel\",\"pwm\":0,\"optional\":true}]}");
+        Rig none;
+        CHECK(rig_load("/tmp/_cls_none.rig.json", &none, err, sizeof err) == 0);
+        CHECK(clsframes_load("test/example.clsframes", &f, err, sizeof err) == 0);
+        CHECK(frame_show_prepare(&show, &f, &none, &cfg, err, sizeof err) < 0);
+        clsframes_free(&f);
+    }
+
     // ---------------------------------------------------------------- DMX mock
     {
         DmxOut *d = dmx_open("mock", err, sizeof err);

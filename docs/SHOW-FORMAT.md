@@ -382,6 +382,7 @@ the flash began. That is the difference between an accent and an override.
 | Frame playback on an audio clock | done (`frame_engine.c`, `audio_clock.c`) |
 | Rig patch | done (`rig.c`, `test/test_frame_engine.c`) |
 | DMX output | own thread, mock-tested; no adapter on the bench yet |
+| Camera acceptance check | done (`tools/pi_camera_check.py`, `docs/VERIFY.md`) |
 | Addressable pixel output | later, after frame playback is proven |
 
 How to play a compiled show on the train:

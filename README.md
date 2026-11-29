@@ -197,6 +197,19 @@ It flashes channel 15 on a 200 ms schedule, timestamps the edge on GPIO 16,
 and reports the error against the scheduled time plus the spread. `-G` and
 `-C` choose another GPIO/channel.
 
+### Camera acceptance check
+
+The test rig's camera is used as an independent observer of the output path:
+
+```bash
+python3 tools/pi_camera_check.py --host linux@192.168.28.170
+```
+
+It finds every lamp by turning it on alone, checks the physical order and the
+separate selector, then plays a held-state frame show and measures the
+captures. Exit code 0 = pass; images and `results.json` go to
+`~/cls-verify/<timestamp>/`. See [docs/VERIFY.md](docs/VERIFY.md).
+
 ### Compiled frames and FSEQ
 
 A project (`*.show.json`) compiles to `.clsframes` (our own 16-bit logical
