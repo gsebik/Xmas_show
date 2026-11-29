@@ -210,6 +210,10 @@ separate selector, then plays a held-state frame show and measures the
 captures. Exit code 0 = pass; images and `results.json` go to
 `~/cls-verify/<timestamp>/`. See [docs/VERIFY.md](docs/VERIFY.md).
 
+For a complete song, `tools/pi_rehearsal.py` plays the audio and frames
+together and checks the camera at stable moments across the song; see
+[docs/REHEARSAL.md](docs/REHEARSAL.md).
+
 ### Compiled frames and FSEQ
 
 A project (`*.show.json`) compiles to `.clsframes` (our own 16-bit logical

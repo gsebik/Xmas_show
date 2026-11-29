@@ -49,6 +49,13 @@ Brightness is measured relative to that lamp's own full-on frame, so the
 camera's exposure and gamma do not need to be calibrated. The camera is set
 to manual exposure and white balance during the run and restored afterwards.
 
+## Full song
+
+`tools/pi_rehearsal.py` is the longer gate: it plays a whole song with its
+audio, captures several stable moments and checks that one timeline explains
+all of them. Procedure and the Jingle Bell Rock result are in
+[REHEARSAL.md](REHEARSAL.md).
+
 ## Related numeric check (no camera needed)
 
 A colour fixture compiles to DMX slots and is checked through the C sampler:
