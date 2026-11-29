@@ -18,6 +18,12 @@
 // over `fade_ms`. fade 0 = instant (use for blinking). Timestamps must be
 // non-decreasing. The show ends at last time + its fade.
 //
+// A row's fade applies to every channel at once, so a generator that needs
+// independent per-lamp motion must insert rows and carry the other lamps'
+// in-progress values on them (see the worked example in docs/PWM.md).
+// Rows with the same timestamp are applied in order: each starts from where
+// the previous one reached at that instant.
+//
 // Brightness is PERCEIVED brightness: the engine applies a gamma
 // curve before they reach the 12-bit PWM, and fades interpolate in the
 // perceptual domain so a fade 0->100 looks linear to the eye.

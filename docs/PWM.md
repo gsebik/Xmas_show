@@ -154,7 +154,10 @@ Semantics:
   even to the eye, and 50 looks about half as bright, not 73 %.
 - **`100` is a true 100 % duty cycle** (the chip's full-on bit, solid high,
   no PWM gap). `0` is the chip's full-off bit.
-- Several rows with the same timestamp are allowed; the last one wins.
+- Several rows with the same timestamp are allowed and are applied in
+  order. Each row starts from the value the previous row reached at that
+  instant, so a same-time pair can snap one lamp and begin a new fade from
+  it (see the worked example below).
 - Blinking = rows with `fade 0`. Smooth effects = rows with a fade. There are
   no separate blink/chase commands; those are just sequences of rows.
 
@@ -164,6 +167,72 @@ with the line number.
 
 Tip: because 12-bit PWM with gamma 2.2 maps anything below about 1.5 % to
 "off", use 2..3 % as your lowest visible level, or lower `-g` (see tuning).
+
+### Channel map on the train
+
+| Channel | Light |
+|---|---|
+| 0 | driver cab interior |
+| 1 | top edge strip |
+| 2 | rear pantograph |
+| 3 | front pantograph |
+| 4 | red/white selector (relay: 0 or 100 only) |
+| 5 | top lamp |
+| 6 | left lamp |
+| 7 | right lamp |
+
+Channel 4 is a relay, not a dimmer. Drive it only with 0 or 100, and use a
+`fade 0` row so it cannot be swept through intermediate values. `-S 4` (the
+default) also makes the player ignore any fade on that channel.
+
+### Writing effects from code
+
+A row is **not** a per-channel command. At its `time_ms`, every channel
+starts moving from its *current* level towards that row's targets, all over
+the same `fade_ms`. Two consequences matter for a generator:
+
+1. **Different lamps need different motion, so you need extra rows.** Insert
+   a row at the moment a second lamp must change.
+2. **An inserted row must carry the other lamps' in-progress values**, or it
+   will interrupt their fades.
+
+For example, to keep the cab at 40 %, swell the strip from 0 to 100 % over
+two seconds, and flash the top lamp for 100 ms at the one-second mark:
+
+```
+CLS2 8
+# time  fade  cab strip rp fp rw top L R
+0       0     40  0     0  0  0  0   0 0
+0       2000  40  100   0  0  0  0   0 0   # strip starts rising
+1000    0     40  50    0  0  0  100 0 0   # top flash; strip carries its 50 %
+1000    1000  40  100   0  0  0  100 0 0   # strip continues to 100 % by 2000
+1100    0     40  55    0  0  0  0   0 0   # top off; strip carries its 55 %
+1100    900   40  100   0  0  0  0   0 0   # strip continues to 2000
+```
+
+Resulting levels:
+
+| Time | cab | strip | top |
+|---|---|---|---|
+| 0 ms | 40 | 0 | 0 |
+| 500 ms | 40 | 25 | 0 |
+| 1000 ms | 40 | 50 | 100 |
+| 1050 ms | 40 | 52.5 | 100 |
+| 1100 ms | 40 | 55 | 0 |
+| 1500 ms | 40 | 75 | 0 |
+| 2000 ms | 40 | 100 | 0 |
+
+Two rows share a timestamp where the strip snaps to its in-progress value;
+the second row continues from there. This is the same mechanism the CLS2
+writer uses, and the table is checked by both `test/test_cls2.c` here and by
+`test/test-cls-format.js` in the web simulator, so a new generator can
+verify its output against it.
+
+The web generator (`pwm-generator.js`) does exactly this automatically: it
+builds one dense brightness curve per lamp (10 ms steps), then thins the
+curves into rows. The browser editor uses the same curves for its Flash,
+Fade, Flourish and Chase tools, so hand-made and generated shows obey the
+same rules.
 
 ### Legacy format (`song.txt`)
 

@@ -47,6 +47,36 @@ int main(void) {
     CHECK(s.end_ms == 1000);
     cls2_free(&s);
 
+    // --- channels move independently: the worked example from docs/PWM.md.
+    // One lamp holds, one swells, one flashes in the middle; the flash rows
+    // carry the swell's in-progress value so it is not interrupted.
+    write_file(tmp,
+        "CLS2 8\n"
+        "0 0 40 0 0 0 0 0 0 0\n"
+        "0 2000 40 100 0 0 0 0 0 0\n"
+        "1000 0 40 50 0 0 0 100 0 0\n"
+        "1000 1000 40 100 0 0 0 100 0 0\n"
+        "1100 0 40 55 0 0 0 0 0 0\n"
+        "1100 900 40 100 0 0 0 0 0 0\n");
+    CHECK(cls2_load(tmp, &s, err, sizeof err) == 0);
+    CHECK(s.count == 6 && s.end_ms == 2000);
+    cur = 0;
+    cls2_eval(&s, &cur, 0, q);
+    CHECK(q[0] == PCT(40) && q[1] == 0 && q[5] == 0);
+    cls2_eval(&s, &cur, 500000, q);
+    CHECK(near(q[1], PCT(25), 2) && q[5] == 0);            // swell halfway
+    cls2_eval(&s, &cur, 1000000, q);
+    CHECK(near(q[1], PCT(50), 2) && q[5] == CLS2_Q_MAX);   // flash peak
+    cls2_eval(&s, &cur, 1050000, q);
+    CHECK(near(q[1], PCT(52.5), 2) && q[5] == CLS2_Q_MAX); // swell carried on
+    cls2_eval(&s, &cur, 1100000, q);
+    CHECK(near(q[1], PCT(55), 2) && q[5] == 0);            // flash off
+    cls2_eval(&s, &cur, 1500000, q);
+    CHECK(near(q[1], PCT(75), 2));                          // swell continues
+    cls2_eval(&s, &cur, 2000000, q);
+    CHECK(q[1] == PCT(100) && q[0] == PCT(40));
+    cls2_free(&s);
+
     // --- legacy conversion (leftmost bit = channel 0, 10 ms rounding)
     write_file(tmp, "0100 1000.0001\n0053 0000.0000\n");
     CHECK(cls2_load_legacy(tmp, &s, err, sizeof err) == 0);
