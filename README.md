@@ -224,9 +224,11 @@ Reflectors panel for `rgb` / `rgb-dimmer` fixtures with colour and level cues.
 
 
 `--show` chooses the loader by content, so `.txt`, `.cls2`, `.clsframes` and
-`.fseq` all play, and existing files are unchanged. With audio, the frame
-player is clocked from the ALSA playback position; without audio it runs on a
-monotonic clock.
+`.fseq` all play, and existing files are unchanged. By song name the lookup
+order is `<song>.clsframes`, `<song>.fseq`, `<song>.cls2`, `<song>.txt`, so a
+converted show is picked up automatically and CLS2 remains the fallback.
+With audio, the frame player is clocked from the ALSA playback position;
+without audio it runs on a monotonic clock.
 
 ### CLS2 file format (`<song>.cls2`)
 

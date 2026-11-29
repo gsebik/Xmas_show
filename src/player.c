@@ -484,7 +484,8 @@ void play_song(const char *base_name) {
         has_audio = 1;
     }
 
-    // Show file: --show PATH, else <song>.cls2 (PWM) or <song>.txt.
+    // Show file: --show PATH, else <song>.clsframes/.fseq/.cls2 (PWM) or
+    // <song>.txt.
     int explicit_show = show_override[0] != 0;
     if (explicit_show) {
         resolve_path(show_override, cls2_file, sizeof cls2_file);
@@ -500,16 +501,22 @@ void play_song(const char *base_name) {
             return;
         }
 
-        // In PWM mode a <song>.cls2 brightness file is preferred; the legacy
-        // <song>.txt on/off pattern still works (played as 0/255).
-        // The format is chosen by content, not by extension.
+        // In PWM mode prefer the richer compiled frames, then CLS2, then the
+        // legacy .txt. The format itself is chosen by content, so a renamed
+        // file still plays correctly.
         cls2_file[0] = 0;
         if (pwm_mode) {
-            n = snprintf(cls2_file, sizeof(cls2_file), "%s%s.cls2", music_base_dir, song);
-            if (n <= 0 || (size_t)n >= sizeof(cls2_file)) cls2_file[0] = 0;
+            static const char *exts[] = { ".clsframes", ".fseq", ".cls2" };
+            for (size_t i = 0; i < sizeof exts / sizeof exts[0]; i++) {
+                n = snprintf(cls2_file, sizeof(cls2_file), "%s%s%s",
+                             music_base_dir, song, exts[i]);
+                if (n > 0 && (size_t)n < sizeof(cls2_file) &&
+                    access(cls2_file, R_OK) == 0) break;
+                cls2_file[0] = 0;
+            }
         }
 
-        if (pwm_mode && cls2_file[0] && access(cls2_file, R_OK) == 0) {
+        if (pwm_mode && cls2_file[0]) {
             snprintf(pattern_file, sizeof pattern_file, "%s", cls2_file);
         } else if (access(pattern_file, R_OK) != 0) {
             fprintf(stderr, "Pattern file not found: %s\n", pattern_file);

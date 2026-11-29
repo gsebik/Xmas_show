@@ -405,7 +405,10 @@ node tools/show-project.js cls2frames existing.cls2 song.clsframes
 ```
 
 `--show` picks the loader by content, so `.cls2`, `.txt`, `.clsframes` and
-`.fseq` all work and the old files are untouched.
+`.fseq` all work and the old files are untouched. By song name the player
+looks for `<song>.clsframes`, then `<song>.fseq`, then `<song>.cls2`, then
+`<song>.txt`: converting a show is enough to switch the song over, and the
+older file stays as the fallback.
 
 **Clock:** while audio plays, the frame player takes its show time from the
 ALSA playback position (frames written minus frames still buffered), not from
