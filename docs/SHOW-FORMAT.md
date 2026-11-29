@@ -407,10 +407,17 @@ Without audio it uses a monotonic clock, which is what `pwmtool frames` and
 bench tests do.
 
 **Verified on the test Pi:** a 2.00 s frame file played against a 2.52 s audio
-file ended at 2.52 s with the show sampled to its last frame; the camera saw
-the cab driven by the frame path at the same brightness as `pwmtool set 0
-100` (216.7 vs 55.5 off). The audio-lock path could not be exercised on the
-dev machine (no ALSA sink that consumes), only on the Pi.
+file ended at 2.52 s with the show sampled to its last frame. The camera now
+runs on the Pi and confirms the wiring there as well: channels 0,1,2,3,5,6,7
+appear left to right on the strip and channel 4 is the separate selector.
+
+A held-state frame show (cab 40 %, strip off, selector off, then strip 100 %
+and selector on at 5 s) was captured at 2.5 s and 7.5 s. Relative to the
+full-on reference, the cab patch stayed at 76 %/87 % of full-on, the strip
+went from 6 % to 100 %, and the selector from 0 % to 99.5 %: independent
+channels, a held level and a hard switch step, all through the frame path.
+The audio-lock path could not be exercised on the dev machine (no ALSA sink
+that consumes), only on the Pi.
 
 **Editor clips:** the web editor keeps a list of named effects over one base
 curve set and replays the whole stack after every change, so any clip can be
