@@ -49,6 +49,20 @@ Brightness is measured relative to that lamp's own full-on frame, so the
 camera's exposure and gamma do not need to be calibrated. The camera is set
 to manual exposure and white balance during the run and restored afterwards.
 
+## Related numeric check (no camera needed)
+
+A colour fixture compiles to DMX slots and is checked through the C sampler:
+
+```
+front.level -> slot 100, front.color.r/g/b -> 101/102/103
+500 ms:  100=128  101=191  102=64   (50 % level, red 75 %, green 25 %)
+1000 ms: 100=255  101=128  102=128  (red and green half way)
+```
+
+`./pwmtool framecheck rgb.clsframes rgb.rig.json` on the Pi prints exactly
+those values. This verifies the slot mapping and 16-bit → 8-bit conversion,
+but not the DMX wire.
+
 ## What it does not replace
 
 - Numeric frame/CLS2 conformance (`make test`, `node test/...`) — the camera

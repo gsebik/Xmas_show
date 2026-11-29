@@ -11,9 +11,11 @@ beat detection, PWM registers or DMX slots is needed here.
 - Reference implementations: `show-project.js` (JS), `src/clsframes.c` (C)
 - Conformance data: `test/example.clsframes`, `test/test_frames.c`
 
-The editable project format (`*.show.json`) is a different document; see
-[SHOW-FORMAT.md](SHOW-FORMAT.md). Use CLSF when you have already rendered the
-values.
+Produced by the web editor's **Frames** button, by the CLI
+(`node tools/show-project.js frames song.show.json song.clsframes`) and by
+any tool that follows this guide. The editable project format
+(`*.show.json`) is a different document; see [SHOW-FORMAT.md](SHOW-FORMAT.md).
+Use CLSF when you have already rendered the values.
 
 ---
 
