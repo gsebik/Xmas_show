@@ -215,8 +215,13 @@ captures. Exit code 0 = pass; images and `results.json` go to
 A project (`*.show.json`) compiles to `.clsframes` (our own 16-bit logical
 container) or `.fseq` (8-bit FSEQ v2 for xLights/FPP and DMX gateways).
 Hardware addresses live in a rig patch (`*.rig.json`), never in the show.
-See [docs/SHOW-FORMAT.md](docs/SHOW-FORMAT.md) for the formats and the
-`tools/show-project.js` CLI in the web editor repository.
+The web editor has `Frames`, `FSEQ` and `Export rig` buttons, plus a
+Reflectors panel for `rgb` / `rgb-dimmer` fixtures with colour and level cues.
+
+- [docs/CLSF-FORMAT.md](docs/CLSF-FORMAT.md) — producer guide, byte layout and
+  a reference writer that reproduces the conformance file byte for byte.
+- [docs/SHOW-FORMAT.md](docs/SHOW-FORMAT.md) — the project format.
+
 
 `--show` chooses the loader by content, so `.txt`, `.cls2`, `.clsframes` and
 `.fseq` all play, and existing files are unchanged. With audio, the frame

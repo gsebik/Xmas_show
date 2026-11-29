@@ -212,6 +212,9 @@ clip means is the protocol's business** and is fixed by section 2.
 
 ## 5. Compiled frames (`*.clsframes`)
 
+> A producer-facing, byte-level guide with a reference writer is in
+> [CLSF-FORMAT.md](CLSF-FORMAT.md). This section is the summary.
+
 Little-endian binary. Header, JSON manifest, then frames.
 
 | Offset | Size | Field |
@@ -383,6 +386,9 @@ the flash began. That is the difference between an accent and an override.
 | Rig patch | done (`rig.c`, `test/test_frame_engine.c`) |
 | DMX output | own thread, mock-tested; no adapter on the bench yet |
 | Camera acceptance check | done (`tools/pi_camera_check.py`, `docs/VERIFY.md`) |
+| Producer guide for CLSF | done (`docs/CLSF-FORMAT.md`, `docs/examples/clsf_producer.py`) |
+| Browser frame/FSEQ/rig export | done (`Frames`, `FSEQ`, `Export rig`) |
+| RGB/DMX cues in the browser | done (Reflectors panel) |
 | Addressable pixel output | later, after frame playback is proven |
 
 How to play a compiled show on the train:
@@ -426,3 +432,9 @@ selected and edited again, including after reopening a project. The project
 stores the base curves plus every clip; `editor.clips` keeps the exact
 editor parameters, while the same clips are also written as ordinary project
 clips so another tool can render them.
+
+**Reflectors:** the Reflectors panel adds `rgb` / `rgb-dimmer` fixtures with
+colour and level cues. They are ordinary project clips (`front.color`,
+`front.level`) and compile to the same frames as the train. The panel exports
+`.clsframes`, `.fseq` + `.fseq.json`, and a `.rig.json` with each fixture's
+DMX start slot expanded to level/R/G/B.

@@ -73,6 +73,9 @@ test: test/test_cls2.c test/test_frames.c test/test_frame_engine.c src/cls2.c sr
 	./test/test_frames
 	$(CC) test/test_frame_engine.c src/clsframes.c src/json.c src/rig.c src/frame_engine.c src/dmx.c src/audio_clock.c $(INCLUDE) $(CFLAGS) -o test/test_frame_engine
 	./test/test_frame_engine
+	python3 docs/examples/clsf_producer.py /tmp/cls_producer.clsframes
+	cmp /tmp/cls_producer.clsframes test/example.clsframes
+	@echo "clsf producer: byte-identical to the reference file"
 
 # Set capabilities for GPIO and real-time scheduling (run after build)
 setcap:
