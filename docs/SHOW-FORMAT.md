@@ -329,6 +329,11 @@ and 512 slots. Output is single-universe in v1. The writer is tested with an
 in-memory mock (`dmx_open("mock")`); a real adapter was not attached to either
 test machine at the time of writing.
 
+DMX runs on **its own thread**, sampling the same frames at `dmx_hz` (default
+40). A 512-slot frame occupies the wire for about 23 ms, so sending it from
+the PWM loop would stutter the train; the test starts a deliberately slow DMX
+writer and checks that the PWM tick count is unaffected.
+
 ---
 
 ## 7. Conformance example
@@ -376,7 +381,7 @@ the flash began. That is the difference between an accent and an override.
 | FSEQ export + sidecar | done (`fseq.js`, `tools/show-project.js fseq`) |
 | Frame playback on an audio clock | done (`frame_engine.c`, `audio_clock.c`) |
 | Rig patch | done (`rig.c`, `test/test_frame_engine.c`) |
-| DMX output | implemented, mock-tested; no adapter on the bench yet |
+| DMX output | own thread, mock-tested; no adapter on the bench yet |
 | Addressable pixel output | later, after frame playback is proven |
 
 How to play a compiled show on the train:
@@ -407,7 +412,9 @@ the cab driven by the frame path at the same brightness as `pwmtool set 0
 100` (216.7 vs 55.5 off). The audio-lock path could not be exercised on the
 dev machine (no ALSA sink that consumes), only on the Pi.
 
-**Limitation:** the editor keeps only the effect currently being tuned
-editable. Earlier effects are baked into the saved base curves, so reopening
-a project lets you continue editing the last effect, not step back through
-all of them.
+**Editor clips:** the web editor keeps a list of named effects over one base
+curve set and replays the whole stack after every change, so any clip can be
+selected and edited again, including after reopening a project. The project
+stores the base curves plus every clip; `editor.clips` keeps the exact
+editor parameters, while the same clips are also written as ordinary project
+clips so another tool can render them.

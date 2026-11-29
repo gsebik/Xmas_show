@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -38,6 +39,19 @@ static const char *DMX_RIG =
     "    {\"scalar\":\"front.color.b\",\"dmx\":13}"
     "  ]"
     "}";
+
+static int pwm_ticks = 0;
+static int dmx_sends = 0;
+static void count_pwm(void *ctx, const double pct[], const int sw[], int n) {
+    (void)ctx; (void)pct; (void)sw; (void)n;
+    pwm_ticks++;
+}
+static int slow_dmx(void *ctx, const uint8_t slots[]) {
+    (void)ctx; (void)slots;
+    dmx_sends++;
+    usleep(50000);              // deliberately slower than a DMX frame
+    return 0;
+}
 
 int main(void) {
     // ---------------------------------------------------------------- JSON
@@ -197,6 +211,27 @@ int main(void) {
         CHECK(ms >= 1000.0 && ms < 1200.0);
         audio_clock_reset();
         CHECK(audio_playback_ms() < 0);
+    }
+
+    // ---------------------------------------------------------------- DMX does not stall PWM
+    {
+        CHECK(clsframes_load("test/example.clsframes", &f, err, sizeof err) == 0);
+        f.frame_count = 30;                     // 300 ms of show
+        f.duration_ms = 300;
+        FrameConfig cfg2;
+        frame_config_default(&cfg2);
+        cfg2.refresh_hz = 100;
+        cfg2.dmx_hz = 20;
+        CHECK(frame_show_prepare(&show, &f, &rig, &cfg2, err, sizeof err) == 0);
+        show.pwm_out = count_pwm;
+        show.dmx_out = slow_dmx;
+        frame_show_monotonic_clock(&show);
+        pwm_ticks = 0;
+        dmx_sends = 0;
+        frame_show_thread(&show);
+        CHECK(pwm_ticks >= 20);                 // inline DMX would give ~5
+        CHECK(dmx_sends >= 1);
+        clsframes_free(&f);
     }
 
     printf(fails ? "\n%d FAILED\n" : "\nframe engine tests passed\n", fails);
